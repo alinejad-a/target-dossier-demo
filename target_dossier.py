@@ -2,38 +2,91 @@
 """target_dossier.py -- a target dossier that rebuilds itself (demo).
 
 A small "hub" for spatial transcriptomics sections plus a scoring pipeline whose
-every number can be traced back to raw inputs, label version and parameters.
+every number can be traced back to raw inputs, segmentation, label version and parameters.
 
-  identity spine   patient -> sample -> section -> spot   (minted IDs; a barcode is not an identity)
+  identity spine   patient -> sample -> section -> unit (spot or cell); IDs are minted, a barcode is not an identity
   raw zone         content-addressed, read-only copies of every input file (sha256)
-  stores           DuckDB catalog (stand-in for PostgreSQL), Parquet spot/label/effect tables,
-                   Zarr (AnnData) expression matrices -- joined by ID
+  derived data     one count matrix per section AND segmentation; raw transcripts are never edited
+  stores           DuckDB catalog (stand-in for PostgreSQL), Parquet unit/label/effect tables,
+                   Zarr (AnnData) count matrices -- joined by ID
   lineage          every build records its inputs by hash, label rules, parameters and code hash
   consent          checked in the cohort query of every build
 
-Demo data: Wu et al., spatial transcriptomics of human breast cancers (Zenodo 4739739, CC-BY-4.0).
+Two cohorts are supported (see PROFILES):
+  visium   Wu et al., spatial transcriptomics of human breast cancers (Zenodo 4739739, CC-BY-4.0); spots
+  xenium   Janesick et al. 2023, Xenium human breast cancer, as mirrored in Zenodo 18149456 (CC-BY-4.0); cells,
+           under two segmentations of the same transcripts
 """
 from __future__ import annotations
-import argparse, datetime as dt, hashlib, inspect, json, os, pathlib, re, sys, time
+import argparse, datetime as dt, gzip, hashlib, inspect, json, os, pathlib, re, sys, time
 import numpy as np, pandas as pd, scipy.io, scipy.sparse as sp, scipy.stats as ss
 import duckdb
 
-SOURCE = "zenodo:4739739"
 EFFECT_CODE = "effects-1"          # bump when compute_effects changes: invalidates cached per-patient effects
+SEGMENT_CODE = "segment-1"         # bump when the transcript-to-unit assignment changes
 NORMS = ("logcp10k", "pearson")
 STATS = ("auc", "meandiff")
-LABEL_VERSIONS = {
-    "invasive_vs_nonmalignant": "tumour = pathologist 'invasive cancer' spots; reference = all non-malignant tissue; DCIS excluded",
-    "malignant_vs_nonmalignant": "tumour = invasive cancer + DCIS spots; reference = all non-malignant tissue",
-    "invasive_vs_stroma": "tumour = invasive cancer spots; reference = stroma spots only",
+PARAMS = {"min_compute_detect": 0.01, "min_units_per_group": 20, "exclude_gene_regex": r"^(?:MT-|RP[SL]\d)",
+          "pearson_theta": 100.0, "surface_min_databases": 3, "transcript_min_qv": 20}
+
+# marker genes of the cell-label rule (single-cell cohort); they are left out of the ranking, because a gene
+# that defines the groups cannot also be scored between them
+MARKERS = {"epithelial": ["EPCAM", "KRT8", "KRT7", "CDH1"],                                         # luminal epithelium
+           "other": ["LUM", "POSTN", "PDGFRB", "PDGFRA", "PTPRC", "CD3E", "CD68", "MS4A1", "PECAM1", "VWF",   # stroma, immune, endothelium
+                     "KRT5", "KRT14", "MYH11", "ACTA2"]}                                             # basal / myoepithelial, smooth muscle
+
+PROFILES = {
+    "visium": {
+        "title": "Spot cohort", "assay": "10x Visium", "unit": "spot", "source": "zenodo:4739739",
+        "dataset": "Wu and Swarbrick (2021), A single-cell and spatially resolved atlas of human breast cancers, spatial "
+                   "transcriptomics data. Zenodo, doi:10.5281/zenodo.4739739, CC-BY-4.0.",
+        "segmentations": {"spot": "capture spots as delivered (spot data has no cells to segment)"},
+        "label_versions": {
+            "invasive_vs_nonmalignant": "tumour = pathologist 'invasive cancer' spots; reference = all non-malignant tissue; DCIS excluded",
+            "malignant_vs_nonmalignant": "tumour = invasive cancer + DCIS spots; reference = all non-malignant tissue",
+            "invasive_vs_stroma": "tumour = invasive cancer spots; reference = stroma spots only",
+        },
+        "label_short": {"invasive_vs_nonmalignant": "Invasive cancer vs all non-malignant tissue",
+                        "malignant_vs_nonmalignant": "Invasive cancer + DCIS vs non-malignant",
+                        "invasive_vs_stroma": "Invasive cancer vs stroma only"},
+        "seg_short": {"spot": "Spots"},
+        "primary": {"norm": "logcp10k", "label": "invasive_vs_nonmalignant", "stat": "auc"},
+        "min_detect_frac": 0.05, "exclude_genes": [], "lineage_inputs": ["matrix", "annotation"],
+        "configs": {"1.0": {"aggregate": "mean", "universe": "all", "primary_seg": "spot", "top_n": 100},
+                    "1.1": {"aggregate": "median", "universe": "all", "primary_seg": "spot", "top_n": 100},
+                    "1.2": {"aggregate": "median", "universe": "surface", "primary_seg": "spot", "top_n": 25}},
+        "caveat": "Six patients, Visium spots (each spot mixes several cells), and a score that only asks whether a gene is higher in "
+                  "tumour regions than in the reference tissue of the same section. A high rank means tumour-enriched RNA in this cohort. "
+                  "It does not make a gene a validated drug target, and robustness across pipeline variants is not biological validity.",
+    },
+    "xenium": {
+        "title": "Single-cell cohort", "assay": "10x Xenium", "unit": "cell", "source": "zenodo:18149456",
+        "dataset": "Janesick et al. (2023), 10x Genomics Xenium FFPE human breast cancer preview data (two HER2-positive tumours), taken from "
+                   "the mirror by Jin et al., Spatial Transcriptomics Data for jazzPanda. Zenodo, doi:10.5281/zenodo.18149456, CC-BY-4.0.",
+        "segmentations": {"cell": "the instrument's cells (each DAPI nucleus expanded by up to 15 um), with every transcript assigned to the cell",
+                          "nucleus": "the same cells, with only the transcripts that lie inside the DAPI nucleus"},
+        "label_versions": {
+            "markers_strict": "tumour = cells with >= 3 luminal-epithelial marker transcripts and >= 3x more than non-tumour markers "
+                              "(stroma, immune, endothelium, basal/myoepithelial); reference = the mirror rule; other cells excluded",
+            "markers_lenient": "tumour = cells with >= 1 luminal-epithelial marker transcript and more than non-tumour markers; "
+                               "reference = the mirror rule; other cells excluded",
+        },
+        "label_short": {"markers_strict": "strict cell labels", "markers_lenient": "lenient cell labels"},
+        "seg_short": {"cell": "Expanded cell", "nucleus": "Nucleus only"},
+        "primary": {"norm": "logcp10k", "label": "markers_strict", "stat": "auc"},
+        "min_detect_frac": 0.02, "exclude_genes": MARKERS["epithelial"] + MARKERS["other"], "lineage_inputs": ["transcripts", "cells"],
+        "configs": {"1.0": {"aggregate": "mean", "universe": "all", "primary_seg": "cell", "top_n": 20},
+                    "1.1": {"aggregate": "mean", "universe": "all", "primary_seg": "nucleus", "top_n": 20},
+                    "1.2": {"aggregate": "mean", "universe": "surface", "primary_seg": "nucleus", "top_n": 10}},
+        "caveat": "Two patients and a targeted gene panel (313 genes in one section, 280 in the other; only shared genes are ranked). The two "
+                  "segmentations are the two unit definitions the instrument ships (expanded cell and nucleus only), not two independent "
+                  "segmentation models. Tumour cells are called by a marker rule, so normal luminal epithelium counts as tumour, and the marker "
+                  "genes themselves are not ranked. Robustness is not biological validity.",
+    },
 }
-PRIMARY = ("logcp10k", "invasive_vs_nonmalignant", "auc")
-CONFIGS = {"1.0": {"aggregate": "mean"}, "1.1": {"aggregate": "median"}}
-PARAMS = {"min_detect_frac": 0.05, "min_compute_detect": 0.01, "min_spots_per_group": 20,
-          "exclude_gene_regex": r"^(?:MT-|RP[SL]\d)", "pearson_theta": 100.0, "top_n": 100}
 
 
-def sha256_file(path, buf=1 << 20):
+def sha256_file(path, buf=1 << 22):
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         while True:
@@ -53,8 +106,23 @@ def mint(prefix, *natural_key):
     return prefix + "-" + hashlib.sha256("|".join(natural_key).encode()).hexdigest()[:8].upper()
 
 
+def is_gzip(path):
+    with open(path, "rb") as fh:
+        return fh.read(2) == b"\x1f\x8b"
+
+
+def open_raw(path):
+    """Open a raw-zone file for reading bytes, gzip or plain (file names in the raw zone are hashes)."""
+    return gzip.open(path, "rb") if is_gzip(path) else open(path, "rb")
+
+
+def read_table(path, **kw):
+    """pandas.read_csv on a raw-zone file (no extension): compression is sniffed from the first bytes."""
+    return pd.read_csv(path, compression="gzip" if is_gzip(path) else None, **kw)
+
+
 def classify_region(label, version):
-    """Map a pathologist annotation string to tumour / reference / excluded under one label version."""
+    """Spot cohort: map a pathologist annotation string to tumour / reference / excluded under one label version."""
     l = "" if label is None or (isinstance(label, float) and np.isnan(label)) else str(label).lower()
     if l in ("", "nan", "na") or "artefact" in l or "uncertain" in l or "necrosis" in l:
         return "excluded"
@@ -71,16 +139,33 @@ def classify_region(label, version):
     raise ValueError(version)
 
 
-LABEL_RULE_SHA = {v: hashlib.sha256((inspect.getsource(classify_region) + v).encode()).hexdigest()[:12]
-                  for v in LABEL_VERSIONS}
+def classify_cells(epi, other, version):
+    """Single-cell cohort: label cells from marker-transcript counts (luminal epithelial vs all non-tumour markers)."""
+    if version == "markers_strict":
+        t, r = (epi >= 3) & (epi >= 3 * other), (other >= 3) & (other >= 3 * epi)
+    elif version == "markers_lenient":
+        t, r = (epi >= 1) & (epi > other), (other >= 1) & (other > epi)
+    else:
+        raise ValueError(version)
+    out = np.full(len(epi), "excluded", dtype=object)
+    out[t], out[r] = "tumour", "reference"
+    return out
+
+
+def _rule_sha(version):
+    src = inspect.getsource(classify_region) + inspect.getsource(classify_cells) + json.dumps(MARKERS, sort_keys=True)
+    return hashlib.sha256((src + version).encode()).hexdigest()[:12]
+
+
+LABEL_RULE_SHA = {v: _rule_sha(v) for p in PROFILES.values() for v in p["label_versions"]}
 
 
 def compute_effects(X, detect_frac, groups_by_label, norm, params, shuffle_seed=None):
     """Per-gene tumour-vs-reference effects inside ONE section, for several label versions at once.
 
-    auc      = P(random tumour spot > random reference spot) on normalised values (Mann-Whitney U / n1 n2)
+    auc      = P(random tumour unit > random reference unit) on normalised values (Mann-Whitney U / n1 n2)
     meandiff = mean(normalised, tumour) - mean(normalised, reference)
-    Genes detected in < min_compute_detect of the section's spots are left at no effect (auc 0.5, diff 0).
+    Genes detected in < min_compute_detect of the section's units are left at no effect (auc 0.5, diff 0).
     """
     n, g = X.shape
     tot = np.maximum(np.asarray(X.sum(1)).ravel().astype(np.float64), 1.0)
@@ -97,8 +182,9 @@ def compute_effects(X, detect_frac, groups_by_label, norm, params, shuffle_seed=
         masks[lv] = (t, r)
         out[lv] = {"auc": np.full(g, 0.5), "meandiff": np.zeros(g), "det_tumour": np.zeros(g), "det_reference": np.zeros(g)}
     clip, theta = np.sqrt(n), params["pearson_theta"]
-    for i0 in range(0, len(keep), 1500):
-        idx = keep[i0:i0 + 1500]
+    step = max(50, int(6e6 // max(n, 1)))        # keep a dense block near 6 million values
+    for i0 in range(0, len(keep), step):
+        idx = keep[i0:i0 + step]
         D = Xc[:, idx].toarray().astype(np.float32)
         if norm == "logcp10k":
             Z = np.log1p(D * (1e4 / tot)[:, None]).astype(np.float32)
@@ -109,21 +195,25 @@ def compute_effects(X, detect_frac, groups_by_label, norm, params, shuffle_seed=
             raise ValueError(norm)
         for lv, (t, r) in masks.items():
             nt, nr = len(t), len(r)
-            if min(nt, nr) < params["min_spots_per_group"]:
+            if min(nt, nr) < params["min_units_per_group"]:
                 continue
             Zt, Zr = Z[t], Z[r]
             R = ss.rankdata(np.concatenate([Zt, Zr], 0), axis=0)
-            out[lv]["auc"][idx] = (R[:nt].sum(0) - nt * (nt + 1) / 2.0) / (nt * nr)
+            out[lv]["auc"][idx] = (R[:nt].sum(0) - nt * (nt + 1) / 2.0) / (float(nt) * nr)
             out[lv]["meandiff"][idx] = Zt.mean(0) - Zr.mean(0)
             out[lv]["det_tumour"][idx] = (D[t] > 0).mean(0)
             out[lv]["det_reference"][idx] = (D[r] > 0).mean(0)
     return out, {lv: (len(t), len(r)) for lv, (t, r) in masks.items()}
 
 
+def now():
+    return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+
+
 class Hub:
-    def __init__(self, root):
-        self.root = pathlib.Path(root)
-        for d in ("raw", "spots", "labels", "expr", "genes", "effects"):
+    def __init__(self, root, profile):
+        self.root, self.profile, self.p = pathlib.Path(root), profile, PROFILES[profile]
+        for d in ("raw", "units", "labels", "expr", "genes", "effects"):
             (self.root / d).mkdir(parents=True, exist_ok=True)
         self.db = duckdb.connect(str(self.root / "catalog.duckdb"))
         self._adata = {}
@@ -132,23 +222,25 @@ class Hub:
         CREATE TABLE IF NOT EXISTS patient(patient_id TEXT PRIMARY KEY, source TEXT, source_patient_id TEXT, subtype TEXT);
         CREATE TABLE IF NOT EXISTS consent(patient_id TEXT, scope TEXT, status TEXT, basis TEXT, PRIMARY KEY(patient_id, scope));
         CREATE TABLE IF NOT EXISTS sample(sample_id TEXT PRIMARY KEY, patient_id TEXT, tissue TEXT);
-        CREATE TABLE IF NOT EXISTS section(section_id TEXT PRIMARY KEY, sample_id TEXT, assay TEXT, n_spots INT, n_genes INT,
-            matrix_sha TEXT, features_sha TEXT, barcodes_sha TEXT, annotation_sha TEXT, positions_sha TEXT, scalefactors_sha TEXT,
-            image_sha TEXT, scalef_lowres DOUBLE, registered_at TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS section(section_id TEXT PRIMARY KEY, sample_id TEXT, assay TEXT, n_genes INT, inputs TEXT, registered_at TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS segmentation(section_id TEXT, seg TEXT, description TEXT, n_units INT, n_counts BIGINT, segment_code TEXT,
+            qc TEXT, created_at TIMESTAMP, PRIMARY KEY(section_id, seg));
         CREATE TABLE IF NOT EXISTS label_version(label_version TEXT PRIMARY KEY, description TEXT, rule_sha TEXT);
-        CREATE TABLE IF NOT EXISTS effect_run(effect_key TEXT PRIMARY KEY, section_id TEXT, norm TEXT, label_version TEXT, rule_sha TEXT,
+        CREATE TABLE IF NOT EXISTS gene_annotation(gene TEXT PRIMARY KEY, db_uniprot INT, db_go INT, db_surfy INT, db_cspa INT, db_hpa INT,
+            n_db_surface INT, source_sha TEXT);
+        CREATE TABLE IF NOT EXISTS effect_run(effect_key TEXT PRIMARY KEY, section_id TEXT, seg TEXT, norm TEXT, label_version TEXT, rule_sha TEXT,
             effect_code TEXT, n_tumour INT, n_reference INT, seconds DOUBLE, created_at TIMESTAMP);
         CREATE TABLE IF NOT EXISTS build(build_id TEXT PRIMARY KEY, created_at TIMESTAMP, config TEXT, cohort_sha TEXT, method_sha TEXT,
             code_sha TEXT, manifest TEXT, n_patients INT, n_genes INT, cache_hits INT, cache_misses INT, seconds DOUBLE, note TEXT);
-        CREATE TABLE IF NOT EXISTS target_rank(build_id TEXT, norm TEXT, label_version TEXT, stat TEXT, gene TEXT, score DOUBLE, rank INT);
+        CREATE TABLE IF NOT EXISTS target_rank(build_id TEXT, seg TEXT, norm TEXT, label_version TEXT, stat TEXT, gene TEXT, score DOUBLE, rank INT);
         """)
-        for v, d in LABEL_VERSIONS.items():
+        for v, d in self.p["label_versions"].items():
             self.db.execute("INSERT OR REPLACE INTO label_version VALUES (?,?,?)", [v, d, LABEL_RULE_SHA[v]])
         self._views()
 
     def _views(self):
-        if any((self.root / "spots").glob("*.parquet")):
-            self.db.execute(f"CREATE OR REPLACE VIEW spot AS SELECT * FROM read_parquet('{self.root}/spots/*.parquet')")
+        if any((self.root / "units").glob("*.parquet")):
+            self.db.execute(f"CREATE OR REPLACE VIEW unit AS SELECT * FROM read_parquet('{self.root}/units/*.parquet')")
             self.db.execute(f"CREATE OR REPLACE VIEW region_label AS SELECT * FROM read_parquet('{self.root}/labels/*/*.parquet')")
 
     # ---------------------------------------------------------------- raw zone
@@ -163,88 +255,173 @@ class Hub:
                 import shutil
                 shutil.copy2(path, dest)
             os.chmod(dest, 0o444)                # immutable: nothing in the pipeline ever writes here again
-        self.db.execute("INSERT OR IGNORE INTO raw_object VALUES (?,?,?,?,?)",
-                        [sha, os.path.getsize(dest), kind, source_uri, dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)])
+        self.db.execute("INSERT OR IGNORE INTO raw_object VALUES (?,?,?,?,?)", [sha, os.path.getsize(dest), kind, source_uri, now()])
         return sha
 
     def raw(self, sha):
         return self.root / "raw" / sha[:2] / sha
 
-    # ---------------------------------------------------------------- ingest
-    def ingest(self, raw_dir, source_patient_id, log=print):
+    # ---------------------------------------------------------------- ingest: shared pieces
+    def _same_inputs(self, section_id, sha):
+        old = self.db.execute("SELECT inputs FROM section WHERE section_id=?", [section_id]).fetchone()
+        return bool(old) and json.loads(old[0]) == sha
+
+    def _register_identity(self, patient_id, sample_id, section_id, source_patient_id, subtype, basis, n_genes, sha):
+        self.db.execute("INSERT OR REPLACE INTO patient VALUES (?,?,?,?)", [patient_id, self.p["source"], source_patient_id, subtype])
+        self.db.execute("INSERT OR REPLACE INTO consent VALUES (?,?,?,?)", [patient_id, "research", "granted", basis])
+        self.db.execute("INSERT OR REPLACE INTO sample VALUES (?,?,?)", [sample_id, patient_id, "breast primary tumour"])
+        self.db.execute("INSERT OR REPLACE INTO section VALUES (?,?,?,?,?,?)",
+                        [section_id, sample_id, self.p["assay"], int(n_genes), json.dumps(sha, sort_keys=True), now()])
+
+    def _store_matrix(self, section_id, seg, X, unit_ids, genes, qc=None):
         import anndata as ad
-        raw_dir = pathlib.Path(raw_dir)
-        s = source_patient_id
-        files = {
-            "matrix": raw_dir / "x_filtered_count_matrices/filtered_count_matrices" / f"{s}_filtered_count_matrix/matrix.mtx.gz",
-            "features": raw_dir / "x_filtered_count_matrices/filtered_count_matrices" / f"{s}_filtered_count_matrix/features.tsv.gz",
-            "barcodes": raw_dir / "x_filtered_count_matrices/filtered_count_matrices" / f"{s}_filtered_count_matrix/barcodes.tsv.gz",
-            "annotation": raw_dir / "x_metadata/metadata" / f"{s}_metadata.csv",
-            "positions": raw_dir / "x_spatial/spatial" / f"{s}_spatial/tissue_positions_list.csv",
-            "scalefactors": raw_dir / "x_spatial/spatial" / f"{s}_spatial/scalefactors_json.json",
-            "image": raw_dir / "x_spatial/spatial" / f"{s}_spatial/tissue_lowres_image.png",
-        }
-        sha = {k: self.register_raw(p, k, f"{SOURCE}/{p.relative_to(raw_dir)}") for k, p in files.items()}
-        patient_id = mint("PT", SOURCE, s)
+        ad.AnnData(X=sp.csr_matrix(X), obs=pd.DataFrame(index=unit_ids), var=pd.DataFrame(index=genes)
+                   ).write_zarr(self.root / "expr" / f"{section_id}__{seg}.zarr")
+        pd.DataFrame({"gene": genes, "detect_frac": np.asarray((X > 0).mean(0)).ravel(), "total_counts": np.asarray(X.sum(0)).ravel()}
+                     ).to_parquet(self.root / "genes" / f"{section_id}__{seg}.parquet", index=False)
+        self.db.execute("INSERT OR REPLACE INTO segmentation VALUES (?,?,?,?,?,?,?,?)",
+                        [section_id, seg, self.p["segmentations"][seg], int(X.shape[0]), int(X.sum()), SEGMENT_CODE, json.dumps(qc or {}), now()])
+
+    def _store_labels(self, section_id, seg, unit_ids, regions_by_version):
+        for v, reg in regions_by_version.items():
+            d = self.root / "labels" / v
+            d.mkdir(exist_ok=True)
+            pd.DataFrame({"unit_id": unit_ids, "seg": seg, "label_version": v, "rule_sha": LABEL_RULE_SHA[v], "region": reg}
+                         ).to_parquet(d / f"{section_id}__{seg}.parquet", index=False)
+
+    # ---------------------------------------------------------------- ingest: Visium spots
+    def ingest_visium(self, raw_dir, source_patient_id, log=print):
+        raw_dir, s = pathlib.Path(raw_dir), source_patient_id
+        m = raw_dir / "x_filtered_count_matrices/filtered_count_matrices" / f"{s}_filtered_count_matrix"
+        files = {"matrix": m / "matrix.mtx.gz", "features": m / "features.tsv.gz", "barcodes": m / "barcodes.tsv.gz",
+                 "annotation": raw_dir / "x_metadata/metadata" / f"{s}_metadata.csv",
+                 "positions": raw_dir / "x_spatial/spatial" / f"{s}_spatial/tissue_positions_list.csv",
+                 "scalefactors": raw_dir / "x_spatial/spatial" / f"{s}_spatial/scalefactors_json.json",
+                 "image": raw_dir / "x_spatial/spatial" / f"{s}_spatial/tissue_lowres_image.png"}
+        sha = {k: self.register_raw(p, k, f"{self.p['source']}/{p.relative_to(raw_dir)}") for k, p in files.items()}
+        patient_id = mint("PT", self.p["source"], s)
         sample_id = mint("SA", patient_id, "primary-tumour", "1")
         section_id = mint("SE", sample_id, "visium", "1")
-        old = self.db.execute("SELECT matrix_sha, annotation_sha FROM section WHERE section_id=?", [section_id]).fetchone()
-        if old and old == (sha["matrix"], sha["annotation"]):
+        if self._same_inputs(section_id, sha):
             log(f"  {s}: already registered as {section_id} with identical raw inputs -- nothing to do")
             return section_id
-        # read from the raw zone only (the files are plain text despite their .gz names)
-        with open(self.raw(sha["matrix"]), "rb") as fh:
+        # read from the raw zone only (these files are plain text despite their .gz names)
+        with open_raw(self.raw(sha["matrix"])) as fh:
             X = sp.csr_matrix(scipy.io.mmread(fh).T).astype(np.int32)
-        genes = pd.read_csv(self.raw(sha["features"]), header=None, sep="\t", compression=None)[0].astype(str).values
-        bcs = pd.read_csv(self.raw(sha["barcodes"]), header=None, sep="\t", compression=None)[0].astype(str).values
+        genes = read_table(self.raw(sha["features"]), header=None, sep="\t")[0].astype(str).values
+        bcs = read_table(self.raw(sha["barcodes"]), header=None, sep="\t")[0].astype(str).values
         assert X.shape == (len(bcs), len(genes)), (X.shape, len(bcs), len(genes))
         assert (X.data == np.round(X.data)).all() and X.data.min() >= 0
         ann = pd.read_csv(self.raw(sha["annotation"]), index_col=0).reindex(bcs)
         pos = pd.read_csv(self.raw(sha["positions"]), header=None, index_col=0).reindex(bcs)
-        scalef = json.load(open(self.raw(sha["scalefactors"])))["tissue_lowres_scalef"]
-        spot_id = np.array([f"{section_id}:{b}" for b in bcs])
-        spots = pd.DataFrame({"spot_id": spot_id, "section_id": section_id, "barcode": bcs,
-                              "array_row": pos[2].values, "array_col": pos[3].values,
-                              "px_row": pos[4].values, "px_col": pos[5].values,
-                              "n_counts": np.asarray(X.sum(1)).ravel(), "n_genes": np.asarray((X > 0).sum(1)).ravel(),
-                              "source_annotation": ann["Classification"].astype(object).where(ann["Classification"].notna(), None).values})
-        spots.to_parquet(self.root / "spots" / f"{section_id}.parquet", index=False)
-        for v in LABEL_VERSIONS:
-            d = self.root / "labels" / v
-            d.mkdir(exist_ok=True)
-            pd.DataFrame({"spot_id": spot_id, "label_version": v, "rule_sha": LABEL_RULE_SHA[v],
-                          "region": [classify_region(a, v) for a in spots["source_annotation"]]}
-                         ).to_parquet(d / f"{section_id}.parquet", index=False)
-        detect = np.asarray((X > 0).mean(0)).ravel()
-        pd.DataFrame({"gene": genes, "detect_frac": detect, "total_counts": np.asarray(X.sum(0)).ravel()}
-                     ).to_parquet(self.root / "genes" / f"{section_id}.parquet", index=False)
-        A = ad.AnnData(X=X, obs=pd.DataFrame(index=spot_id), var=pd.DataFrame(index=genes))
-        A.write_zarr(self.root / "expr" / f"{section_id}.zarr")
-        now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+        unit_id = np.array([f"{section_id}:{b}" for b in bcs])
+        source_ann = ann["Classification"].astype(object).where(ann["Classification"].notna(), None).values
+        pd.DataFrame({"unit_id": unit_id, "section_id": section_id, "barcode": bcs, "x": pos[5].values.astype(float),
+                      "y": pos[4].values.astype(float), "n_counts": np.asarray(X.sum(1)).ravel(), "source_annotation": source_ann}
+                     ).to_parquet(self.root / "units" / f"{section_id}.parquet", index=False)
+        self._store_matrix(section_id, "spot", X, unit_id, genes)
+        self._store_labels(section_id, "spot", unit_id, {v: [classify_region(a, v) for a in source_ann] for v in self.p["label_versions"]})
         subtype = str(ann["subtype"].dropna().iloc[0])
-        self.db.execute("INSERT OR REPLACE INTO patient VALUES (?,?,?,?)", [patient_id, SOURCE, s, subtype])
-        self.db.execute("INSERT OR REPLACE INTO consent VALUES (?,?,?,?)",
-                        [patient_id, "research", "granted", "public dataset, CC-BY-4.0 (Zenodo 4739739)"])
-        self.db.execute("INSERT OR REPLACE INTO sample VALUES (?,?,?)", [sample_id, patient_id, "breast primary tumour"])
-        self.db.execute("INSERT OR REPLACE INTO section VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        [section_id, sample_id, "10x Visium", int(X.shape[0]), int(X.shape[1]), sha["matrix"], sha["features"],
-                         sha["barcodes"], sha["annotation"], sha["positions"], sha["scalefactors"], sha["image"], float(scalef), now])
+        self._register_identity(patient_id, sample_id, section_id, s, subtype, "public dataset, CC-BY-4.0 (Zenodo 4739739)", X.shape[1], sha)
         self._views()
         log(f"  {s}: patient {patient_id} / sample {sample_id} / section {section_id}  {X.shape[0]} spots x {X.shape[1]} genes, "
             f"{int(X.sum())} counts, subtype {subtype}")
         return section_id
 
+    # ---------------------------------------------------------------- ingest: Xenium transcripts -> two segmentations
+    def ingest_xenium(self, raw_dir, sample_dir, source_patient_id, subtype, log=print, chunk=4_000_000):
+        raw_dir = pathlib.Path(raw_dir)
+        d = raw_dir / sample_dir
+        files = {"transcripts": d / "transcripts.csv.gz", "cells": d / "cells.csv.gz", "features": d / "cell_feature_matrix/features.tsv.gz",
+                 "barcodes": d / "cell_feature_matrix/barcodes.tsv.gz", "matrix": d / "cell_feature_matrix/matrix.mtx.gz"}
+        sha = {k: self.register_raw(p, k, f"{self.p['source']}/{p.relative_to(raw_dir)}") for k, p in files.items()}
+        patient_id = mint("PT", self.p["source"], source_patient_id)
+        sample_id = mint("SA", patient_id, "primary-tumour", "1")
+        section_id = mint("SE", sample_id, "xenium", "1")
+        if self._same_inputs(section_id, sha):
+            log(f"  {source_patient_id}: already registered as {section_id} with identical raw inputs -- nothing to do")
+            return section_id
+        t0 = time.time()
+        feats = read_table(self.raw(sha["features"]), header=None, sep="\t")
+        all_features = feats[1].astype(str).values
+        is_gene = ((feats[2] == "Gene Expression") & ~feats[1].astype(str).str.startswith("antisense_")).values   # antisense probes are controls
+        genes = all_features[is_gene]
+        cells = read_table(self.raw(sha["cells"]))
+        cell_ids = cells["cell_id"].values
+        row_of = pd.Series(np.arange(len(cell_ids)), index=cell_ids)
+        col_of = pd.Series(np.arange(len(genes)), index=genes)
+        shape = (len(cell_ids), len(genes))
+        M = {"cell": sp.csr_matrix(shape, dtype=np.int32), "nucleus": sp.csr_matrix(shape, dtype=np.int32)}
+        n_rows = n_lowq = n_unassigned = 0
+        # the raw transcript table is read once, in chunks; each transcript goes to its cell, and to its nucleus if it lies inside it
+        for ch in read_table(self.raw(sha["transcripts"]), usecols=["cell_id", "overlaps_nucleus", "feature_name", "qv"], chunksize=chunk):
+            n_rows += len(ch)
+            good = ch["qv"].values >= PARAMS["transcript_min_qv"]
+            n_lowq += int((~good).sum())
+            r = row_of.reindex(ch["cell_id"].values).values
+            c = col_of.reindex(ch["feature_name"].astype(str).values).values
+            n_unassigned += int((good & np.isnan(r)).sum())
+            ok = good & ~np.isnan(r) & ~np.isnan(c)
+            r, c, nuc = r[ok].astype(np.int64), c[ok].astype(np.int64), ch["overlaps_nucleus"].values[ok] == 1
+            M["cell"] = M["cell"] + sp.coo_matrix((np.ones(len(r), np.int32), (r, c)), shape=shape).tocsr()
+            M["nucleus"] = M["nucleus"] + sp.coo_matrix((np.ones(int(nuc.sum()), np.int32), (r[nuc], c[nuc])), shape=shape).tocsr()
+        # known-answer checks on the derived matrices
+        with open_raw(self.raw(sha["matrix"])) as fh:
+            V = sp.csr_matrix(scipy.io.mmread(fh).T).astype(np.int32)[:, np.flatnonzero(is_gene)]
+        vbc = read_table(self.raw(sha["barcodes"]), header=None, sep="\t")[0].values
+        vendor_same = bool(len(vbc) == len(cell_ids) and (vbc == cell_ids).all() and (V != M["cell"]).nnz == 0)
+        subset_ok = bool((M["nucleus"] > M["cell"]).nnz == 0)
+        qc = {"transcripts_read": n_rows, "below_qv": n_lowq, "unassigned": n_unassigned, "vendor_matrix_reproduced": vendor_same,
+              "vendor_cells_differing": int(np.unique((V != M["cell"]).nonzero()[0]).size) if not vendor_same and V.shape == M["cell"].shape else 0,
+              "nucleus_within_cell": subset_ok, "nucleus_share_of_counts": float(M["nucleus"].sum() / max(M["cell"].sum(), 1))}
+        unit_id = np.array([f"{section_id}:{c}" for c in cell_ids])
+        pd.DataFrame({"unit_id": unit_id, "section_id": section_id, "barcode": cell_ids.astype(str), "x": cells["x_centroid"].values.astype(float),
+                      "y": cells["y_centroid"].values.astype(float), "n_counts": np.asarray(M["cell"].sum(1)).ravel(),
+                      "cell_area": cells["cell_area"].values, "nucleus_area": cells["nucleus_area"].values}
+                     ).to_parquet(self.root / "units" / f"{section_id}.parquet", index=False)
+        missing = [g for g in MARKERS["epithelial"] + MARKERS["other"] if g not in col_of.index]
+        if missing:                              # the label rule must be the same rule in every section
+            raise ValueError(f"{source_patient_id}: marker genes not in this section's panel: {missing}")
+        epi_i, oth_i = [int(col_of[g]) for g in MARKERS["epithelial"]], [int(col_of[g]) for g in MARKERS["other"]]
+        for seg, X in M.items():
+            self._store_matrix(section_id, seg, X, unit_id, genes, qc)
+            epi, oth = np.asarray(X[:, epi_i].sum(1)).ravel(), np.asarray(X[:, oth_i].sum(1)).ravel()
+            self._store_labels(section_id, seg, unit_id, {v: classify_cells(epi, oth, v) for v in self.p["label_versions"]})
+        self._register_identity(patient_id, sample_id, section_id, source_patient_id, subtype, "public dataset, CC-BY-4.0 (Zenodo 18149456)",
+                                len(genes), sha)
+        self._views()
+        log(f"  {source_patient_id}: patient {patient_id} / section {section_id}  {shape[0]} cells x {shape[1]} genes; {n_rows} transcripts read, "
+            f"cell matrix {int(M['cell'].sum())} counts, nucleus matrix {int(M['nucleus'].sum())} ({qc['nucleus_share_of_counts']:.0%}); "
+            f"vendor matrix reproduced: {vendor_same}; nucleus within cell: {subset_ok}; {time.time() - t0:.0f} s")
+        return section_id
+
+    # ---------------------------------------------------------------- gene annotation: surface proteins
+    def load_surface(self, tsv_path, source_uri="zenodo:24853723/triage-runs-genome-with-reasoning.tsv", log=print):
+        """Per gene: do UniProt, GO, SURFY, CSPA and HPA call it a surface protein (0/1 each)."""
+        sha = self.register_raw(tsv_path, "surface_annotation", source_uri)
+        cols = ["gene_symbol", "db_uniprot", "db_go", "db_surfy", "db_cspa", "db_hpa", "n_db_surface"]
+        g = pd.read_csv(self.raw(sha), sep="\t", usecols=cols).dropna(subset=["gene_symbol"]).drop_duplicates("gene_symbol")
+        g = g.rename(columns={"gene_symbol": "gene"}).assign(source_sha=sha)
+        self.db.execute("DELETE FROM gene_annotation")
+        self.db.execute("INSERT INTO gene_annotation SELECT gene, db_uniprot, db_go, db_surfy, db_cspa, db_hpa, n_db_surface, source_sha FROM g")
+        k = PARAMS["surface_min_databases"]
+        log(f"  surface annotation: {len(g)} genes, {int((g.n_db_surface >= k).sum())} called surface by >= {k} of 5 databases")
+        return sha
+
+    def surface_table(self):
+        return self.db.execute("SELECT gene, n_db_surface, source_sha FROM gene_annotation").df().set_index("gene")
+
     # ---------------------------------------------------------------- data access
-    def counts(self, section_id):
+    def counts(self, section_id, seg):
         import anndata as ad
-        if section_id not in self._adata:
-            self._adata[section_id] = ad.read_zarr(self.root / "expr" / f"{section_id}.zarr")
-        return self._adata[section_id]
+        k = (section_id, seg)
+        if k not in self._adata:
+            self._adata[k] = ad.read_zarr(self.root / "expr" / f"{section_id}__{seg}.zarr")
+        return self._adata[k]
 
     def cohort(self, patient_ids=None):
         """The cohort of a build: every section whose patient has research consent (checked here, per query)."""
-        q = """SELECT p.patient_id, p.source_patient_id, p.subtype, se.section_id, se.n_spots, se.matrix_sha, se.features_sha,
-                      se.barcodes_sha, se.annotation_sha, se.positions_sha, se.image_sha
+        q = """SELECT p.patient_id, p.source_patient_id, p.subtype, se.section_id, se.inputs
                FROM section se JOIN sample sa USING(sample_id) JOIN patient p USING(patient_id)
                JOIN consent c ON c.patient_id = p.patient_id AND c.scope = 'research' AND c.status = 'granted'
                ORDER BY p.patient_id"""
@@ -253,122 +430,160 @@ class Hub:
             df = df[df.patient_id.isin(list(patient_ids))].reset_index(drop=True)
         return df
 
-    def regions(self, section_id, label_version):
-        return pd.read_parquet(self.root / "labels" / label_version / f"{section_id}.parquet")["region"].values
+    def regions(self, section_id, seg, label_version):
+        return pd.read_parquet(self.root / "labels" / label_version / f"{section_id}__{seg}.parquet")["region"].values
 
     # ---------------------------------------------------------------- per-patient effects (content-addressed cache)
-    def effect_key(self, row, norm, label_version):
-        return jhash({"matrix": row.matrix_sha, "features": row.features_sha, "barcodes": row.barcodes_sha,
-                      "annotation": row.annotation_sha, "norm": norm, "label_version": label_version,
-                      "rule": LABEL_RULE_SHA[label_version], "code": EFFECT_CODE,
-                      "theta": PARAMS["pearson_theta"], "min_compute_detect": PARAMS["min_compute_detect"],
-                      "min_spots": PARAMS["min_spots_per_group"]})[:24]
+    def effect_key(self, row, seg, norm, label_version):
+        return jhash({"inputs": json.loads(row.inputs), "seg": seg, "segment_code": SEGMENT_CODE, "norm": norm, "label_version": label_version,
+                      "rule": LABEL_RULE_SHA[label_version], "code": EFFECT_CODE, "theta": PARAMS["pearson_theta"],
+                      "min_compute_detect": PARAMS["min_compute_detect"], "min_units": PARAMS["min_units_per_group"]})[:24]
 
-    def effects(self, row, norm, stats=None):
-        """Effects of one section under one normalisation, all label versions. Returns ({label: DataFrame}, hits, misses)."""
-        keys = {lv: self.effect_key(row, norm, lv) for lv in LABEL_VERSIONS}
+    def effects(self, row, seg, norm):
+        """Effects of one section under one segmentation and normalisation, all label versions: ({label: DataFrame}, hits, misses)."""
+        lvs = list(self.p["label_versions"])
+        keys = {lv: self.effect_key(row, seg, norm, lv) for lv in lvs}
         paths = {lv: self.root / "effects" / f"{k}.parquet" for lv, k in keys.items()}
-        missing = [lv for lv in LABEL_VERSIONS if not paths[lv].exists()]
+        missing = [lv for lv in lvs if not paths[lv].exists()]
         if missing:
             t0 = time.time()
-            A = self.counts(row.section_id)
-            detect = pd.read_parquet(self.root / "genes" / f"{row.section_id}.parquet")["detect_frac"].values
-            out, ns = compute_effects(sp.csr_matrix(A.X), detect, {lv: self.regions(row.section_id, lv) for lv in missing}, norm, PARAMS)
+            A = self.counts(row.section_id, seg)
+            detect = pd.read_parquet(self.root / "genes" / f"{row.section_id}__{seg}.parquet")["detect_frac"].values
+            out, ns = compute_effects(sp.csr_matrix(A.X), detect, {lv: self.regions(row.section_id, seg, lv) for lv in missing}, norm, PARAMS)
             secs = (time.time() - t0) / len(missing)
             for lv in missing:
                 df = pd.DataFrame({"gene": np.asarray(A.var_names), **{k: v.astype(np.float32) for k, v in out[lv].items()}})
                 df.to_parquet(paths[lv], index=False)
-                self.db.execute("INSERT OR REPLACE INTO effect_run VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                [keys[lv], row.section_id, norm, lv, LABEL_RULE_SHA[lv], EFFECT_CODE, ns[lv][0], ns[lv][1], secs,
-                                 dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)])
-        return {lv: pd.read_parquet(paths[lv]) for lv in LABEL_VERSIONS}, len(LABEL_VERSIONS) - len(missing), len(missing)
+                self.db.execute("INSERT OR REPLACE INTO effect_run VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                                [keys[lv], row.section_id, seg, norm, lv, LABEL_RULE_SHA[lv], EFFECT_CODE, ns[lv][0], ns[lv][1], secs, now()])
+        return {lv: pd.read_parquet(paths[lv]) for lv in lvs}, len(lvs) - len(missing), len(missing)
 
     # ---------------------------------------------------------------- build
+    def variants(self):
+        return [(sg, n, l, s) for sg in self.p["segmentations"] for n in NORMS for l in self.p["label_versions"] for s in STATS]
+
     def manifest(self, config, cohort):
-        inputs = cohort[["patient_id", "section_id", "matrix_sha", "features_sha", "barcodes_sha", "annotation_sha"]].to_dict("records")
-        method = {"config": config, **CONFIGS[config], "params": PARAMS, "effect_code": EFFECT_CODE,
-                  "label_rules": LABEL_RULE_SHA, "norms": NORMS, "stats": STATS}
+        cfg = self.p["configs"][config]
+        inputs = [{"patient_id": r.patient_id, "section_id": r.section_id, "inputs": json.loads(r.inputs)} for r in cohort.itertuples()]
+        method = {"profile": self.profile, "config": config, **cfg, "params": PARAMS, "min_detect_frac": self.p["min_detect_frac"],
+                  "effect_code": EFFECT_CODE, "segment_code": SEGMENT_CODE, "segmentations": list(self.p["segmentations"]),
+                  "label_rules": {v: LABEL_RULE_SHA[v] for v in self.p["label_versions"]}, "norms": NORMS, "stats": STATS,
+                  "primary": {**self.p["primary"], "seg": cfg["primary_seg"]}, "exclude_genes": self.p["exclude_genes"]}
+        if cfg["universe"] == "surface":
+            st = self.surface_table()
+            method["surface_list_sha"] = str(st.source_sha.iloc[0])[:12] if len(st) else None
         return {"inputs": inputs, "method": method, "cohort_sha": jhash(inputs)[:12], "method_sha": jhash(method)[:12]}
 
-    def build(self, config="1.0", patient_ids=None, note="", log=print):
+    def build(self, config, patient_ids=None, note="", log=print):
         t0 = time.time()
+        cfg = self.p["configs"][config]
         cohort = self.cohort(patient_ids)
         man = self.manifest(config, cohort)
         build_id = "B-" + jhash([man["cohort_sha"], man["method_sha"]])[:8].upper()
         if self.db.execute("SELECT 1 FROM build WHERE build_id=?", [build_id]).fetchone():
             log(f"build {build_id}: identical inputs and method already built -- reusing")
             return build_id
-        # gene universe: measured in every section of the cohort, detected in >= min_detect_frac of spots in >= 1 patient
-        gdf = [pd.read_parquet(self.root / "genes" / f"{s}.parquet").set_index("gene")["detect_frac"] for s in cohort.section_id]
-        det = pd.concat(gdf, axis=1, join="inner")
-        ok = (det.max(1) >= PARAMS["min_detect_frac"]) & ~det.index.str.contains(PARAMS["exclude_gene_regex"], regex=True)
+        segs = list(self.p["segmentations"])
+        # gene universe: measured in every section, detected in >= min_detect_frac of units in >= 1 patient (any segmentation)
+        det = pd.concat([pd.read_parquet(self.root / "genes" / f"{s}__{sg}.parquet").set_index("gene")["detect_frac"]
+                         for s in cohort.section_id for sg in segs], axis=1, join="inner")
+        ok = (det.max(1) >= self.p["min_detect_frac"]) & ~det.index.str.contains(PARAMS["exclude_gene_regex"], regex=True) \
+            & ~det.index.isin(self.p["exclude_genes"])
+        if cfg["universe"] == "surface":
+            st = self.surface_table()
+            ok &= det.index.isin(st.index[st.n_db_surface >= PARAMS["surface_min_databases"]])
         genes = det.index[ok].values
         hits = misses = 0
         E = {}
-        for norm in NORMS:
-            per = []
-            for row in cohort.itertuples():
-                eff, h, m = self.effects(row, norm)
-                hits += h; misses += m
-                per.append(eff)
-            for lv in LABEL_VERSIONS:
-                for stat in STATS:
-                    E[(norm, lv, stat)] = np.vstack([p[lv].set_index("gene")[stat].reindex(genes).values for p in per])
-        agg = np.mean if CONFIGS[config]["aggregate"] == "mean" else np.median
+        for sg in segs:
+            for norm in NORMS:
+                per = []
+                for row in cohort.itertuples():
+                    eff, h, m = self.effects(row, sg, norm)
+                    hits += h; misses += m
+                    per.append(eff)
+                for lv in self.p["label_versions"]:
+                    for stat in STATS:
+                        E[(sg, norm, lv, stat)] = np.vstack([p[lv].set_index("gene")[stat].reindex(genes).values for p in per])
+        agg = np.mean if cfg["aggregate"] == "mean" else np.median
         rows = []
-        for (norm, lv, stat), M in E.items():
+        for (sg, norm, lv, stat), M in E.items():
             score = agg(M, axis=0)
-            rows.append(pd.DataFrame({"build_id": build_id, "norm": norm, "label_version": lv, "stat": stat, "gene": genes,
+            rows.append(pd.DataFrame({"build_id": build_id, "seg": sg, "norm": norm, "label_version": lv, "stat": stat, "gene": genes,
                                       "score": score, "rank": ss.rankdata(-score, method="min").astype(int)}))
         ranks = pd.concat(rows, ignore_index=True)
         self.db.execute("INSERT INTO target_rank SELECT * FROM ranks")
         man["code_sha"] = sha256_file(__file__)[:12]
         secs = time.time() - t0
         self.db.execute("INSERT INTO build VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        [build_id, dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), config, man["cohort_sha"], man["method_sha"],
-                         man["code_sha"], json.dumps(man), len(cohort), len(genes), hits, misses, secs, note])
-        log(f"build {build_id}: config {config} ({CONFIGS[config]['aggregate']}), {len(cohort)} patients, {len(genes)} genes, "
-            f"{len(E)} variants; per-patient effects: {misses} computed, {hits} reused; {secs:.1f} s")
+                        [build_id, now(), config, man["cohort_sha"], man["method_sha"], man["code_sha"], json.dumps(man), len(cohort), len(genes),
+                         hits, misses, secs, note])
+        log(f"build {build_id}: {self.profile} config {config} ({cfg['aggregate']}, universe {cfg['universe']}, primary segmentation "
+            f"{cfg['primary_seg']}), {len(cohort)} patients, {len(genes)} genes, {len(E)} variants; per-patient effects: {misses} computed, "
+            f"{hits} reused; {secs:.1f} s")
         return build_id
 
     # ---------------------------------------------------------------- read side
-    def ranks(self, build_id, variant=PRIMARY):
-        return self.db.execute("SELECT gene, score, rank FROM target_rank WHERE build_id=? AND norm=? AND label_version=? AND stat=? ORDER BY rank",
-                               [build_id, *variant]).df()
+    def man(self, build_id):
+        return json.loads(self.db.execute("SELECT manifest FROM build WHERE build_id=?", [build_id]).fetchone()[0])
 
-    def robustness(self, build_id, top_n=None):
-        top_n = top_n or PARAMS["top_n"]
-        df = self.db.execute("SELECT gene, norm || '|' || label_version || '|' || stat AS variant, rank FROM target_rank WHERE build_id=?",
-                             [build_id]).df()
+    def primary(self, build_id):
+        p = self.man(build_id)["method"]["primary"]
+        return (p["seg"], p["norm"], p["label"], p["stat"])
+
+    def ranks(self, build_id, variant=None):
+        variant = variant or self.primary(build_id)
+        return self.db.execute("SELECT gene, score, rank FROM target_rank WHERE build_id=? AND seg=? AND norm=? AND label_version=? AND stat=? "
+                               "ORDER BY rank, gene", [build_id, *variant]).df()
+
+    def robustness(self, build_id):
+        top_n = self.man(build_id)["method"]["top_n"]
+        df = self.db.execute("SELECT gene, seg || '|' || norm || '|' || label_version || '|' || stat AS variant, rank FROM target_rank "
+                             "WHERE build_id=?", [build_id]).df()
         piv = df.pivot(index="gene", columns="variant", values="rank")
-        out = pd.DataFrame({"primary_rank": piv["|".join(PRIMARY)], "n_top": (piv <= top_n).sum(1), "n_variants": piv.shape[1],
+        out = pd.DataFrame({"primary_rank": piv["|".join(self.primary(build_id))], "n_top": (piv <= top_n).sum(1), "n_variants": piv.shape[1],
                             "best_rank": piv.min(1), "median_rank": piv.median(1), "worst_rank": piv.max(1)})
-        return out.sort_values("primary_rank"), piv
+        return out.rename_axis("gene").reset_index().sort_values(["primary_rank", "gene"]).set_index("gene"), piv
 
     def explain(self, build_a, build_b, genes, log=print):
         """Why did ranks move between two builds? Diff the manifests; if both data and method changed, build the counterfactuals."""
-        ma, mb = (json.loads(self.db.execute("SELECT manifest FROM build WHERE build_id=?", [b]).fetchone()[0]) for b in (build_a, build_b))
+        ma, mb = self.man(build_a), self.man(build_b)
         pa, pb = {i["patient_id"] for i in ma["inputs"]}, {i["patient_id"] for i in mb["inputs"]}
-        sa = {i["patient_id"]: (i["matrix_sha"], i["annotation_sha"]) for i in ma["inputs"]}
-        sb = {i["patient_id"]: (i["matrix_sha"], i["annotation_sha"]) for i in mb["inputs"]}
+        sa, sb = {i["patient_id"]: i["inputs"] for i in ma["inputs"]}, {i["patient_id"]: i["inputs"] for i in mb["inputs"]}
         data = {"added": sorted(pb - pa), "removed": sorted(pa - pb), "reprocessed": sorted(p for p in pa & pb if sa[p] != sb[p])}
-        method = {k: (ma["method"].get(k), mb["method"].get(k)) for k in set(ma["method"]) | set(mb["method"]) if ma["method"].get(k) != mb["method"].get(k)}
+        method = {k: (ma["method"].get(k), mb["method"].get(k)) for k in sorted(set(ma["method"]) | set(mb["method"]))
+                  if ma["method"].get(k) != mb["method"].get(k)}
         data_changed, method_changed = any(data.values()), bool(method)
         cause = "data + method" if data_changed and method_changed else "data" if data_changed else "method" if method_changed else "none"
         ra, rb = self.ranks(build_a).set_index("gene")["rank"], self.ranks(build_b).set_index("gene")["rank"]
         tab = pd.DataFrame({"rank_a": ra.reindex(genes), "rank_b": rb.reindex(genes)})
-        res = {"a": build_a, "b": build_b, "cause": cause, "data": data, "method": method}
+        res = {"a": build_a, "b": build_b, "cause": cause, "data": data, "method": method, "change": describe_change(method)}
         if cause == "data + method":             # counterfactual builds; cheap because per-patient effects are cached
             cf1 = self.build(ma["method"]["config"], patient_ids=pb, note=f"counterfactual: data of {build_b}, method of {build_a}", log=log)
             cf2 = self.build(mb["method"]["config"], patient_ids=pa, note=f"counterfactual: data of {build_a}, method of {build_b}", log=log)
             tab["new_data_old_method"] = self.ranks(cf1).set_index("gene")["rank"].reindex(genes)
             tab["old_data_new_method"] = self.ranks(cf2).set_index("gene")["rank"].reindex(genes)
-            d = 0.5 * ((tab.new_data_old_method - tab.rank_a) + (tab.rank_b - tab.old_data_new_method))
-            m = 0.5 * ((tab.old_data_new_method - tab.rank_a) + (tab.rank_b - tab.new_data_old_method))
-            tab["due_to_data"], tab["due_to_method"] = d, m
+            tab["due_to_data"] = 0.5 * ((tab.new_data_old_method - tab.rank_a) + (tab.rank_b - tab.old_data_new_method))
+            tab["due_to_method"] = 0.5 * ((tab.old_data_new_method - tab.rank_a) + (tab.rank_b - tab.new_data_old_method))
             res["counterfactuals"] = {"new_data_old_method": cf1, "old_data_new_method": cf2}
         res["table"] = tab
         return res
+
+
+def describe_change(method_diff):
+    """Plain words for the method keys that differ between two builds."""
+    out = []
+    if "aggregate" in method_diff:
+        out.append(f"{method_diff['aggregate'][0]} to {method_diff['aggregate'][1]} across patients")
+    if "primary_seg" in method_diff:
+        out.append(f"primary segmentation: {method_diff['primary_seg'][0]} to {method_diff['primary_seg'][1]}")
+    if "universe" in method_diff:
+        names = {"all": "all genes", "surface": "surface proteins only"}
+        out.append(f"gene universe: {names[method_diff['universe'][0]]} to {names[method_diff['universe'][1]]}")
+    if "top_n" in method_diff:
+        out.append(f"top list: {method_diff['top_n'][0]} to {method_diff['top_n'][1]} genes")
+    return "; ".join(out)
+
 
 CONTROLS = {"positive": ["EPCAM", "KRT8", "KRT18", "KRT19", "CDH1"],                 # epithelial markers
             "negative": ["COL1A1", "COL1A2", "DCN", "LUM", "PTPRC", "CD3E"]}         # stromal and immune markers
@@ -384,40 +599,64 @@ WATCHLIST = {
 }
 
 
-def selftest(hub, build_id, seed=0):
+def selftest(hub, build_id, marker_build=None, seed=0):
     """Known-answer checks for one build. Returns a list of {title, pass, text}."""
-    man = json.loads(hub.db.execute("SELECT manifest FROM build WHERE build_id=?", [build_id]).fetchone()[0])
+    man = hub.man(build_id)
     pids = [i["patient_id"] for i in man["inputs"]]
     cohort = hub.cohort(pids)
     rk = hub.ranks(build_id).set_index("gene")
-    n = len(rk)
-    pos = {g: 100.0 * rk["rank"][g] / n for g in CONTROLS["positive"]}
-    neg = {g: 100.0 * rk["rank"][g] / n for g in CONTROLS["negative"]}
-    checks = [
-        {"title": "Epithelial markers rank at the top", "pass": bool(max(pos.values()) <= 5.0),
-         "text": f"EPCAM, KRT8, KRT18, KRT19 and CDH1 all rank within the top {max(pos.values()):.1f}% of {n:,} genes (primary variant). Threshold: top 5%."},
-        {"title": "Stromal and immune markers rank at the bottom", "pass": bool(min(neg.values()) >= 90.0),
-         "text": f"COL1A1, COL1A2, DCN, LUM, PTPRC and CD3E all rank below the {min(neg.values()):.1f}th percentile. Threshold: below the 90th."},
-    ]
-    norm, lv, stat = PRIMARY
+    top_n = man["method"]["top_n"]
+    seg, norm, lv, stat = hub.primary(build_id)
+    checks = []
+    if hub.profile == "visium":
+        mb = marker_build or build_id
+        mk = hub.ranks(mb).set_index("gene")
+        n = len(mk)
+        pos = {g: 100.0 * mk["rank"][g] / n for g in CONTROLS["positive"]}
+        neg = {g: 100.0 * mk["rank"][g] / n for g in CONTROLS["negative"]}
+        checks += [
+            {"title": "Epithelial markers rank at the top", "pass": bool(max(pos.values()) <= 5.0),
+             "text": f"EPCAM, KRT8, KRT18, KRT19 and CDH1 all rank within the top {max(pos.values()):.1f}% of {n:,} genes "
+                     f"(build {mb}, all genes, primary variant). Threshold: top 5%."},
+            {"title": "Stromal and immune markers rank at the bottom", "pass": bool(min(neg.values()) >= 90.0),
+             "text": f"COL1A1, COL1A2, DCN, LUM, PTPRC and CD3E all rank below the {min(neg.values()):.1f}th percentile "
+                     f"(build {mb}). Threshold: below the 90th."},
+        ]
+    else:
+        qc = [json.loads(q) for (q,) in hub.db.execute("SELECT qc FROM segmentation WHERE seg='cell' AND section_id IN (SELECT section_id FROM section)").fetchall()]
+        same = all(q.get("vendor_matrix_reproduced") for q in qc)
+        checks.append({"title": "Our cell matrix reproduces the instrument's", "pass": bool(same),
+                       "text": f"Counting quality-passed transcripts per cell from the raw transcript table gives "
+                               f"{'exactly' if same else 'not exactly'} the count matrix the instrument shipped, in {sum(bool(q.get('vendor_matrix_reproduced')) for q in qc)} of {len(qc)} sections."})
+        sub = all(q.get("nucleus_within_cell") for q in qc)
+        share = [q.get("nucleus_share_of_counts", float("nan")) for q in qc]
+        checks.append({"title": "Nucleus counts never exceed cell counts", "pass": bool(sub),
+                       "text": f"For every cell and gene the nucleus-only count is at most the whole-cell count. The nucleus holds "
+                               f"{min(share):.0%} to {max(share):.0%} of a section's assigned transcripts."})
+        if "ERBB2" in rk.index:
+            pct = 100.0 * rk["rank"]["ERBB2"] / len(rk)
+            checks.append({"title": "ERBB2 ranks high in HER2-positive tumours", "pass": bool(pct <= 10.0),
+                           "text": f"Both tumours are reported HER2-positive. ERBB2 ranks #{int(rk['rank']['ERBB2'])} of {len(rk)} genes "
+                                   f"(primary variant). Threshold: top 10%."})
     agg = np.mean if man["method"]["aggregate"] == "mean" else np.median
     M, redo = [], None
     for i, row in enumerate(cohort.itertuples()):
-        A = hub.counts(row.section_id)
+        A = hub.counts(row.section_id, seg)
         X = sp.csr_matrix(A.X)
-        detect = pd.read_parquet(hub.root / "genes" / f"{row.section_id}.parquet")["detect_frac"].values
-        reg = {lv: hub.regions(row.section_id, lv)}
+        detect = pd.read_parquet(hub.root / "genes" / f"{row.section_id}__{seg}.parquet")["detect_frac"].values
+        reg = {lv: hub.regions(row.section_id, seg, lv)}
         out, _ = compute_effects(X, detect, reg, norm, PARAMS, shuffle_seed=seed + i)
         M.append(pd.Series(out[lv][stat], index=np.asarray(A.var_names)).reindex(rk.index).values)
         if i == 0:
             again, _ = compute_effects(X, detect, reg, norm, PARAMS)
-            cached = pd.read_parquet(hub.root / "effects" / f"{hub.effect_key(row, norm, lv)}.parquet")[stat].values
+            cached = pd.read_parquet(hub.root / "effects" / f"{hub.effect_key(row, seg, norm, lv)}.parquet")[stat].values
             redo = float(np.abs(again[lv][stat].astype(np.float32) - cached).max())
     null_best = float(np.max(agg(np.vstack(M), axis=0)))
-    real_n = float(rk["score"].iloc[PARAMS["top_n"] - 1])
-    checks.append({"title": "Shuffled region labels give no signal", "pass": bool(null_best < real_n),
-                   "text": f"With tumour and reference labels shuffled inside each section, the best gene scores {null_best:.3f}. "
-                           f"The real rank-{PARAMS['top_n']} score is {real_n:.3f} (0.5 means no difference)."})
+    real_n = float(rk["score"].iloc[min(top_n, len(rk)) - 1])
+    unit = hub.p["unit"]
+    checks.append({"title": "Shuffled labels give no signal", "pass": bool(null_best < real_n),
+                   "text": f"With tumour and reference labels shuffled among the {unit}s of each section, the best gene scores {null_best:.3f}. "
+                           f"The real rank-{top_n} score is {real_n:.3f} (0.5 means no difference)."})
     checks.append({"title": "Recomputing a cached step gives the same numbers", "pass": redo == 0.0,
                    "text": f"One per-patient step recomputed from the stored counts and compared with its cached result: largest difference {redo:g}."})
     same = hub.build(man["method"]["config"], pids, log=lambda *a: None)
@@ -426,16 +665,41 @@ def selftest(hub, build_id, seed=0):
     return checks
 
 
+def annotation_agreement(hub, section_id, csv_path, tumour, reference, unassigned=("EXC",), label_version=None):
+    """Compare the cell-label rule with the per-cell annotation that ships with the data (columns cells, cell_type).
+    Cells the annotation leaves unassigned are not counted on either side."""
+    ann = pd.read_csv(csv_path)
+    ann = pd.Series(ann["cell_type"].astype(str).values, index=ann["cells"].astype(str).str.replace(r"_\d+$", "", regex=True))
+    lv = label_version or hub.p["primary"]["label"]
+    units = pd.read_parquet(hub.root / "units" / f"{section_id}.parquet")
+    pub = ann.reindex(units["barcode"].astype(str).values)
+    has, is_t, is_r = (pub.notna() & ~pub.isin(unassigned)).values, pub.isin(tumour).values, pub.isin(reference).values
+    out = {}
+    for seg in hub.p["segmentations"]:
+        reg = hub.regions(section_id, seg, lv)
+        t, r = reg == "tumour", reg == "reference"
+        out[seg] = {"n_tumour": int(t.sum()), "n_reference": int(r.sum()), "annotated": int(has.sum()),
+                    "tumour_precision": float(is_t[t].sum() / max(has[t].sum(), 1)),
+                    "reference_precision": float(is_r[r].sum() / max(has[r].sum(), 1)),
+                    "tumour_recall": float(t[is_t].mean()), "reference_recall": float(r[is_r].mean()),
+                    "tumour_called_as": pub[t].value_counts().to_dict(), "reference_called_as": pub[r].value_counts().to_dict()}
+    return out
+
+
 def patient_level(hub, build_id):
-    """Independent check with patients as the unit: paired t-test on pseudobulk log2 CPM, tumour vs reference spots."""
-    man = json.loads(hub.db.execute("SELECT manifest FROM build WHERE build_id=?", [build_id]).fetchone()[0])
+    """Independent check with patients as the unit: paired t-test on pseudobulk log2 CPM, tumour vs reference units."""
+    man = hub.man(build_id)
     cohort = hub.cohort([i["patient_id"] for i in man["inputs"]])
+    if len(cohort) < 3:
+        return None, {"title": "Patients as the unit: not testable", "pass": None,
+                      "text": f"This cohort has {len(cohort)} patients, too few for any patient-level test. Every rank here is descriptive."}
     rk = hub.ranks(build_id).set_index("gene")
-    genes, lv = rk.index.values, PRIMARY[1]
+    seg, _, lv, _ = hub.primary(build_id)
+    genes = rk.index.values
     T, R, LT, LR = [], [], [], []
     for row in cohort.itertuples():
-        A = hub.counts(row.section_id)
-        reg = hub.regions(row.section_id, lv)
+        A = hub.counts(row.section_id, seg)
+        reg = hub.regions(row.section_id, seg, lv)
         lib = np.asarray(sp.csr_matrix(A.X).sum(1)).ravel()
         X = sp.csr_matrix(A[:, genes].X)
         for side, C, L in (("tumour", T, LT), ("reference", R, LR)):
@@ -448,150 +712,281 @@ def patient_level(hub, build_id):
     t, pv = ss.ttest_rel(lt, lr, axis=0)
     res = pd.DataFrame({"logFC": (lt - lr).mean(0), "t": t, "P.Value": pv, "adj.P.Val": ss.false_discovery_control(pv, method="bh")}, index=genes[keep])
     rho = float(ss.spearmanr(rk.score[res.index], res.logFC).statistic)
-    top = [g for g in rk.index[:PARAMS["top_n"]] if g in res.index]
+    top = [g for g in rk.index[:man["method"]["top_n"]] if g in res.index]
     n_sig = int((res["adj.P.Val"] < 0.05).sum())
-    text = (f"Paired pseudobulk test, tumour vs reference, {len(cohort)} patients: the direction agrees with the dossier score "
+    text = (f"Paired pseudobulk test, tumour vs reference, {len(cohort)} patients (build {build_id}): the direction agrees with the dossier score "
             f"(Spearman {rho:.2f}; {int((res.logFC[top] > 0).sum())} of the top {len(top)} genes are higher in tumour), but {n_sig} of {len(res):,} genes "
             f"pass adjusted p < 0.05. This cohort is too small to prove any single target.")
     return res, {"title": "Patients as the unit: same direction, too few patients", "pass": None, "text": text}
 
 
-def export_page(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, patient=None):
-    """Write data.js and the H&E thumbnails that page/index.html reads. Only derived values leave the hub."""
+def segmentation_comparison(hub, build_id):
+    """Rank of every gene under each segmentation, all else as in the build's primary variant."""
+    segs = list(hub.p["segmentations"])
+    if len(segs) < 2:
+        return None
+    _, norm, lv, stat = hub.primary(build_id)
+    r = {sg: hub.ranks(build_id, (sg, norm, lv, stat)).set_index("gene")["rank"] for sg in segs}
+    a, b = r[segs[0]], r[segs[1]].reindex(r[segs[0]].index)
+    top_n = hub.man(build_id)["method"]["top_n"]
+    return {"build": build_id, "segs": segs, "top_n": int(top_n), "n_genes": int(len(a)),
+            "rho": float(ss.spearmanr(a, b).statistic), "top_overlap": int(len(set(a.index[a <= top_n]) & set(b.index[b <= top_n]))),
+            "moved10": int(((a - b).abs() > 10).sum()),
+            "ranks": {sg: r[sg].reindex(a.index) for sg in segs}}
+
+
+def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, patient=None, table_build=None, extra=None, max_units=10000):
+    """One cohort's page data (a dict) plus its image files. Only derived values leave the hub."""
     import base64
     from PIL import Image
     out_dir = pathlib.Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     watch = WATCHLIST if watch is None else watch
-    norm, lv, stat = PRIMARY
-    variants = [(n, l, s) for n in NORMS for l in LABEL_VERSIONS for s in STATS]
     quiet = lambda *a: None
     brow = {b: hub.db.execute("SELECT * FROM build WHERE build_id=?", [b]).df().iloc[0] for b in build_ids}
-    mans = {b: json.loads(brow[b].manifest) for b in build_ids}
+    mans = {b: hub.man(b) for b in build_ids}
     rob = {b: hub.robustness(b) for b in build_ids}
     last = build_ids[-1]
+    table_build = table_build or last
+    variants = hub.variants()
+    seg, norm, lv, stat = hub.primary(last)
     tops = [list(rob[b][0].head(n_list).index) for b in build_ids]
     top = tops[-1]
-    fell = list(dict.fromkeys(g for s in tops[:-1] for g in s if g not in top and g in rob[last][0].index))
-    wl = [g for g in watch if g not in top and g not in fell and g in rob[last][0].index]
+    known = set().union(*[set(rob[b][0].index) for b in build_ids])
+    fell = list(dict.fromkeys(g for s in tops[:-1] for g in s if g not in top))
+    wl = [g for g in watch if g not in top and g not in fell and g in known]
     genes = top + fell + wl
     group = {**{g: "watch" for g in wl}, **{g: "fell" for g in fell}, **{g: "top" for g in top}}
     builds = []
     for i, b in enumerate(build_ids):
-        r, m = brow[b], mans[b]
+        r, m = brow[b], mans[b]["method"]
         ex = hub.explain(build_ids[i - 1], b, genes[:1], log=quiet) if i else None
-        builds.append({"id": b, "config": str(r.config), "aggregate": m["method"]["aggregate"], "n_patients": int(r.n_patients),
-                       "n_genes": int(r.n_genes), "computed": int(r.cache_misses), "reused": int(r.cache_hits), "seconds": float(r.seconds),
-                       "created": str(r.created_at)[:19] + " UTC", "cohort_sha": r.cohort_sha, "method_sha": r.method_sha, "code_sha": r.code_sha,
-                       "cause": ex["cause"] if ex else "first", "added": ex["data"]["added"] if ex else []})
-    whole = hub.explain(build_ids[0], last, genes, log=quiet)
+        builds.append({"id": b, "config": str(r.config), "aggregate": m["aggregate"], "universe": m["universe"], "primary_seg": m["primary_seg"],
+                       "top_n": int(m["top_n"]), "n_patients": int(r.n_patients), "n_genes": int(r.n_genes), "computed": int(r.cache_misses),
+                       "reused": int(r.cache_hits), "seconds": float(r.seconds), "created": str(r.created_at)[:19] + " UTC",
+                       "cohort_sha": r.cohort_sha, "method_sha": r.method_sha, "code_sha": r.code_sha,
+                       "surface_list_sha": m.get("surface_list_sha"), "cause": ex["cause"] if ex else "first",
+                       "added": ex["data"]["added"] if ex else [], "change": ex["change"] if ex else ""})
+    whole = hub.explain(build_ids[0], table_build, genes, log=quiet)
     cohort = hub.cohort([i["patient_id"] for i in mans[last]["inputs"]])
     since = {pid: 1 + min(i for i, b in enumerate(build_ids) if pid in {x["patient_id"] for x in mans[b]["inputs"]}) for pid in cohort.patient_id}
     cohort = cohort.assign(since=cohort.patient_id.map(since)).sort_values(["since", "source_patient_id"]).reset_index(drop=True)
+    st = hub.surface_table()
     patients, expr, eff = [], {}, {}
     code = {"tumour": "t", "reference": "r", "excluded": "x"}
+    rng = np.random.default_rng(0)
     for row in cohort.itertuples():
-        img_sha, sf_sha = hub.db.execute("SELECT image_sha, scalefactors_sha FROM section WHERE section_id=?", [row.section_id]).fetchone()
-        sf = json.load(open(hub.raw(sf_sha)))
-        im = Image.open(hub.raw(img_sha)).convert("RGB")
-        im.save(out_dir / f"he_{row.patient_id}.jpg", quality=82)
-        spots = pd.read_parquet(hub.root / "spots" / f"{row.section_id}.parquet")
-        reg = hub.regions(row.section_id, lv)
+        inputs = json.loads(row.inputs)
+        units = pd.read_parquet(hub.root / "units" / f"{row.section_id}.parquet")
+        reg = hub.regions(row.section_id, seg, lv)
+        pick = np.arange(len(units)) if len(units) <= max_units else np.sort(rng.choice(len(units), max_units, replace=False))
+        if "image" in inputs:                    # Visium: low-resolution H&E, unit positions in its pixels
+            sf = json.load(open(hub.raw(inputs["scalefactors"])))
+            im = Image.open(hub.raw(inputs["image"])).convert("RGB")
+            im.save(out_dir / f"he_{row.patient_id}.jpg", quality=82)
+            x, y, w, h, img = units.x.values * sf["tissue_lowres_scalef"], units.y.values * sf["tissue_lowres_scalef"], im.width, im.height, f"he_{row.patient_id}.jpg"
+            radius = round(sf["spot_diameter_fullres"] * sf["tissue_lowres_scalef"] * 0.65, 2)
+        else:                                    # Xenium: cell centroids in micrometres, scaled to a 600-pixel-wide frame
+            sc = 600.0 / (units.x.max() - units.x.min())
+            x, y = (units.x.values - units.x.min()) * sc, (units.y.values - units.y.min()) * sc
+            w, h, img, radius = 600, int(np.ceil(y.max())) + 1, None, 1.3
         patients.append({"patient_id": row.patient_id, "source_id": row.source_patient_id, "subtype": row.subtype, "section_id": row.section_id,
-                         "since": int(row.since), "n_tumour": int((reg == "tumour").sum()), "n_reference": int((reg == "reference").sum()),
-                         "matrix_sha": row.matrix_sha[:12], "annotation_sha": row.annotation_sha[:12], "w": im.width, "h": im.height,
-                         "img": f"he_{row.patient_id}.jpg", "spot_r": round(sf["spot_diameter_fullres"] * sf["tissue_lowres_scalef"] * 0.65, 2),
-                         "x": [round(float(v), 1) for v in spots.px_col * sf["tissue_lowres_scalef"]],
-                         "y": [round(float(v), 1) for v in spots.px_row * sf["tissue_lowres_scalef"]],
-                         "region": "".join(code[r] for r in reg)})
-        A = hub.counts(row.section_id)
-        tot = np.maximum(np.asarray(A.X.sum(1)).ravel(), 1.0)
-        expr[row.patient_id] = np.log1p(sp.csr_matrix(A[:, genes].X).toarray() * (1e4 / tot)[:, None])
-        eff[row.patient_id] = hub.effects(row, norm)[0][lv].set_index("gene")
+                         "since": int(row.since), "n_units": int(len(units)), "n_shown": int(len(pick)), "n_tumour": int((reg == "tumour").sum()),
+                         "n_reference": int((reg == "reference").sum()), "inputs": {k: v[:12] for k, v in inputs.items()}, "w": int(w), "h": int(h),
+                         "img": img, "spot_r": radius, "x": [round(float(v), 1) for v in x[pick]], "y": [round(float(v), 1) for v in y[pick]],
+                         "region": "".join(code[r] for r in reg[pick])})
+        A = hub.counts(row.section_id, seg)
+        tot = np.maximum(np.asarray(sp.csr_matrix(A.X).sum(1)).ravel(), 1.0)
+        have = [g for g in genes if g in A.var_names]
+        sub = np.zeros((len(pick), len(genes)), np.float32)
+        sub[:, [genes.index(g) for g in have]] = np.log1p(sp.csr_matrix(A[:, have].X)[pick].toarray() * (1e4 / tot[pick])[:, None])
+        expr[row.patient_id] = sub
+        eff[row.patient_id] = hub.effects(row, seg, norm)[0][lv].set_index("gene")
     targets = []
     for j, g in enumerate(genes):
         vmax = max(0.5, float(np.percentile(np.concatenate([expr[p][:, j] for p in expr]), 99.5)))
         t = {"gene": g, "group": group[g], "watch": watch.get(g), "expr_max": vmax,
+             "surface_n": int(st.n_db_surface[g]) if g in st.index else None,
              "primary": [None if g not in rob[b][0].index else int(rob[b][0].primary_rank[g]) for b in build_ids],
              "n_top": [None if g not in rob[b][0].index else int(rob[b][0].n_top[g]) for b in build_ids],
              "ranks": [[None if g not in rob[b][1].index else int(rob[b][1].loc[g, "|".join(v)]) for v in variants] for b in build_ids],
              "per_patient": [{"patient_id": p, "auc": float(eff[p].auc[g]), "meandiff": float(eff[p].meandiff[g]),
                               "det_t": float(eff[p].det_tumour[g]), "det_r": float(eff[p].det_reference[g])} for p in cohort.patient_id],
              "expr": {p: base64.b64encode(np.clip(expr[p][:, j] / vmax * 255, 0, 255).astype(np.uint8).tobytes()).decode() for p in expr},
-             "split": None}
+             "split": None,
+             "patient": None if patient is None or g not in patient.index else {
+                 "lfc": float(patient.logFC[g]), "p": float(patient["P.Value"][g]), "adj": float(patient["adj.P.Val"][g])}}
         tab = whole["table"]
         if "due_to_data" in tab and pd.notna(tab.due_to_data[g]):
             t["split"] = {"data": float(tab.due_to_data[g]), "method": float(tab.due_to_method[g]),
                           "old_data_new_method": int(tab.old_data_new_method[g]), "new_data_old_method": int(tab.new_data_old_method[g])}
-        t["patient"] = None if patient is None or g not in patient.index else {
-            "lfc": float(patient.logFC[g]), "p": float(patient["P.Value"][g]), "adj": float(patient["adj.P.Val"][g])}
         targets.append(t)
-    short = {"invasive_vs_nonmalignant": "Invasive cancer vs all non-malignant tissue", "malignant_vs_nonmalignant": "Invasive cancer + DCIS vs non-malignant",
-             "invasive_vs_stroma": "Invasive cancer vs stroma only"}
-    data = {"meta": {"top_n": PARAMS["top_n"], "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                     "dataset": "Wu and Swarbrick (2021), A single-cell and spatially resolved atlas of human breast cancers, spatial transcriptomics data. "
-                                "Zenodo, doi:10.5281/zenodo.4739739, CC-BY-4.0. This page holds derived values only (ranks, scores, quantised expression of the listed genes, spot positions, low-resolution H&E).",
-                     "label_versions": [{"id": k, "short": short[k], "desc": v, "rule_sha": LABEL_RULE_SHA[k]} for k, v in LABEL_VERSIONS.items()],
-                     "params": PARAMS},
-            "variants": [{"norm": n, "label": l, "stat": s, "primary": (n, l, s) == PRIMARY} for n, l, s in variants],
-            "builds": builds, "patients": patients, "targets": targets, "checks": checks or []}
-    # every ranked gene: primary rank in each build and robustness in the last one (the page's gene table)
-    names = list(rob[last][0].index)
-    data["genes"] = {"names": [str(g) for g in names],
-                     "r": [[None if pd.isna(v) else int(v) for v in rob[b][0].primary_rank.reindex(names)] for b in build_ids],
-                     "n_top": [int(v) for v in rob[last][0].n_top]}
-    if patient is not None:                  # the patient-level test for every tested gene (the page's volcano)
+    # every ranked gene (the page's gene table): primary rank in each build, surface calls, and ranks per segmentation
+    names = list(rob[table_build][0].index)
+    data = {"key": hub.profile, "title": hub.p["title"], "assay": hub.p["assay"], "unit": hub.p["unit"],
+            "meta": {"top_n": int(mans[last]["method"]["top_n"]), "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                     "dataset": hub.p["dataset"] + " This page holds derived values only.", "caveat": hub.p["caveat"],
+                     "label_versions": [{"id": k, "short": hub.p["label_short"][k], "desc": v, "rule_sha": LABEL_RULE_SHA[k]}
+                                        for k, v in hub.p["label_versions"].items()],
+                     "segmentations": [{"id": k, "short": hub.p["seg_short"][k], "desc": v} for k, v in hub.p["segmentations"].items()],
+                     "lineage_inputs": hub.p["lineage_inputs"], "surface_min_databases": PARAMS["surface_min_databases"],
+                     "markers": MARKERS if hub.profile == "xenium" else None, "table_build": build_ids.index(table_build)},
+            "variants": [{"seg": sg, "norm": n, "label": l, "stat": s, "primary": (sg, n, l, s) == (seg, norm, lv, stat)} for sg, n, l, s in variants],
+            "builds": builds, "patients": patients, "targets": targets, "checks": checks or [],
+            "genes": {"names": [str(g) for g in names],
+                      "r": [[None if pd.isna(v) else int(v) for v in rob[b][0].primary_rank.reindex(names)] for b in build_ids],
+                      "surface": [int(st.n_db_surface[g]) if g in st.index else -1 for g in names]},
+            "volcano": None, "segcompare": None}
+    if patient is not None:                      # the patient-level test for every tested gene (the page's volcano)
         pos = {g: i for i, g in enumerate(names)}
-        data["volcano"] = {"gi": [pos[g] for g in patient.index], "lfc": [round(float(v), 3) for v in patient.logFC],
-                           "nlp": [round(float(-np.log10(v)), 3) for v in patient["P.Value"]],
-                           "adj": [round(float(v), 3) for v in patient["adj.P.Val"]],
-                           "min_adj": float(patient["adj.P.Val"].min()), "n_sig": int((patient["adj.P.Val"] < 0.05).sum()),
-                           "n_patients": int(len(cohort))}
-    (out_dir / "data.js").write_text("window.DOSSIER = " + json.dumps(data, separators=(",", ":")) + ";\n")
+        pt = patient[patient.index.isin(names)]
+        data["volcano"] = {"gi": [pos[g] for g in pt.index], "lfc": [round(float(v), 3) for v in pt.logFC],
+                           "nlp": [round(float(-np.log10(v)), 3) for v in pt["P.Value"]], "adj": [round(float(v), 3) for v in pt["adj.P.Val"]],
+                           "min_adj": float(pt["adj.P.Val"].min()), "n_sig": int((pt["adj.P.Val"] < 0.05).sum()), "n_patients": int(len(cohort))}
+    sc = segmentation_comparison(hub, table_build)
+    if sc is not None:
+        data["segcompare"] = {"segs": sc["segs"], "top_n": sc["top_n"], "rho": sc["rho"], "top_overlap": sc["top_overlap"], "n_genes": sc["n_genes"],
+                              "build": build_ids.index(table_build), "moved10": sc["moved10"],
+                              "ranks": {sg: [None if pd.isna(v) else int(v) for v in sc["ranks"][sg].reindex(names)] for sg in sc["segs"]}}
+    if extra:
+        data.update(extra)
     return data
 
 
-def run_demo(hub, raw, out_dir, log=print):
-    """The whole demo: two data arrivals, one method release, three builds, checks, page data."""
-    for s in ("CID4290", "CID4465", "CID44971", "CID4535"):
-        hub.ingest(raw, s, log=log)
-    b1 = hub.build("1.0", note="arrival 1: four patients", log=log)
-    for s in ("1142243F", "1160920F"):
-        hub.ingest(raw, s, log=log)
-    b2 = hub.build("1.0", note="arrival 2: six patients", log=log)
-    b3 = hub.build("1.1", note="method release 1.1: median across patients", log=log)
-    checks = selftest(hub, b3)
-    patient, limit = patient_level(hub, b3)
-    checks.append(limit)
+def write_page_data(cohorts, out_dir):
+    out_dir = pathlib.Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "data.js").write_text("window.DOSSIER = " + json.dumps({"cohorts": cohorts}, separators=(",", ":")) + ";\n")
+
+
+def rank_table(hub, build_ids, table_build):
+    """Every ranked gene: primary rank in each build, robustness in the last all-genes build, surface-database count."""
+    rob, _ = hub.robustness(table_build)
+    out = pd.DataFrame(index=rob.index)
+    for i, b in enumerate(build_ids):
+        out[f"rank_build{i + 1}"] = hub.ranks(b).set_index("gene")["rank"].reindex(out.index).astype("Int64")
+    n, k = hub.man(table_build)["method"]["top_n"], build_ids.index(table_build) + 1
+    out[f"variants_in_top{n}_build{k}"], out[f"best_rank_build{k}"] = rob.n_top, rob.best_rank
+    out[f"median_rank_build{k}"], out[f"worst_rank_build{k}"] = rob.median_rank, rob.worst_rank
+    out["surface_databases_of_5"] = hub.surface_table().n_db_surface.reindex(out.index).astype("Int64")
+    sc = segmentation_comparison(hub, table_build)
+    if sc is not None:
+        for sg in sc["segs"]:
+            out[f"rank_{sg}_segmentation_build{k}"] = sc["ranks"][sg].reindex(out.index)
+    return out
+
+
+def write_records(runs, tables_dir, lineage_dir):
+    """Rank tables and lineage records. runs = {name: (hub, build_ids, file name of the rank table)}."""
+    tables_dir, lineage_dir = pathlib.Path(tables_dir), pathlib.Path(lineage_dir)
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    lineage_dir.mkdir(parents=True, exist_ok=True)
+    manifests, raws = {}, []
+    for name, (hub, build_ids, fname) in runs.items():
+        rank_table(hub, build_ids, build_ids[2]).to_csv(tables_dir / fname)
+        bd = hub.db.execute("SELECT build_id, created_at, config, n_patients, n_genes, cache_misses AS computed, cache_hits AS reused, "
+                            "seconds AS secs, code_sha, note, manifest FROM build ORDER BY created_at").df()
+        manifests[name] = [{"build_id": r.build_id, "created_at": str(r.created_at), "config": r.config, "n_patients": int(r.n_patients),
+                            "n_genes": int(r.n_genes), "computed": int(r.computed), "reused": int(r.reused), "secs": round(float(r.secs), 1),
+                            "code_sha": r.code_sha, "note": r.note, "manifest": json.loads(r.manifest)} for r in bd.itertuples()]
+        ro = hub.db.execute("SELECT sha256, bytes, kind, source_uri FROM raw_object ORDER BY source_uri").df()
+        ro.insert(0, "cohort", name)
+        raws.append(ro)
+    json.dump(manifests, open(lineage_dir / "build_manifests.json", "w"), indent=1)
+    pd.concat(raws).to_csv(lineage_dir / "raw_objects.csv", index=False)
+    return manifests
+
+
+def log_checks(checks, log):
     for c in checks:
         log(("LIMIT " if c["pass"] is None else "PASS  " if c["pass"] else "FAIL  ") + c["title"] + " -- " + c["text"])
-    export_page(hub, [b1, b2, b3], out_dir, checks=checks, patient=patient)
-    return [b1, b2, b3], checks
+
+
+def run_visium(hub_dir, raw, surface_tsv, out_dir, log=print):
+    """Spot cohort: two data arrivals, two method releases, four builds."""
+    hub = Hub(hub_dir, "visium")
+    hub.load_surface(surface_tsv, log=log)
+    for s in ("CID4290", "CID4465", "CID44971", "CID4535"):
+        hub.ingest_visium(raw, s, log=log)
+    b1 = hub.build("1.0", note="arrival 1: four patients", log=log)
+    for s in ("1142243F", "1160920F"):
+        hub.ingest_visium(raw, s, log=log)
+    b2 = hub.build("1.0", note="arrival 2: six patients", log=log)
+    b3 = hub.build("1.1", note="method release 1.1: median across patients", log=log)
+    b4 = hub.build("1.2", note="method release 1.2: surface proteins only", log=log)
+    checks = selftest(hub, b3)
+    r4 = set(hub.ranks(b4).gene)
+    keep, drop = ["EPCAM", "ERBB2", "CDH1"], ["KRT8", "KRT18", "KRT19", "GAPDH"]
+    checks.append({"title": "The surface filter keeps membrane proteins and drops intracellular ones",
+                   "pass": all(g in r4 for g in keep) and not any(g in r4 for g in drop),
+                   "text": f"Build {b4} ranks {len(r4):,} genes that at least {PARAMS['surface_min_databases']} of 5 surface-protein databases list. "
+                           f"{', '.join(keep)} are in; {', '.join(drop)} are out."})
+    patient, limit = patient_level(hub, b3)
+    checks.append(limit)
+    log_checks(checks, log)
+    data = export_cohort(hub, [b1, b2, b3, b4], out_dir, checks=checks, patient=patient, table_build=b3)
+    return hub, [b1, b2, b3, b4], data
+
+
+def run_xenium(hub_dir, raw, surface_tsv, out_dir, log=print):
+    """Single-cell cohort: two data arrivals, then the primary segmentation changes, then the surface filter."""
+    hub = Hub(hub_dir, "xenium")
+    hub.load_surface(surface_tsv, log=log)
+    s1 = hub.ingest_xenium(raw, "Xenium_hbreast_sample1", "Sample1", "ER+/HER2+/PR-", log=log)
+    b1 = hub.build("1.0", note="arrival 1: one patient, cell segmentation", log=log)
+    hub.ingest_xenium(raw, "Xenium_hbreast_sample2", "Sample2", "ER-/HER2+/PR-", log=log)
+    b2 = hub.build("1.0", note="arrival 2: two patients", log=log)
+    b3 = hub.build("1.1", note="method release 1.1: nucleus-only counts", log=log)
+    b4 = hub.build("1.2", note="method release 1.2: surface proteins only", log=log)
+    checks = selftest(hub, b3)
+    pub = pathlib.Path(raw) / "Xenium_hbreast_sample1" / "rep1_clusters.csv"
+    extra = {}
+    if pub.exists():
+        ag = annotation_agreement(hub, s1, pub, ["Cancer", "DCIS"],
+                                  ["T_and_B", "Fibroblasts", "Macrophages", "Smooth_muscle", "Adipocytes", "Myoepithelial"])
+        extra["annotation_agreement"] = ag
+        worst = min(min(v["tumour_precision"], v["reference_precision"]) for v in ag.values())
+        checks.insert(2, {"title": "The cell-label rule agrees with the annotation shipped with the data", "pass": bool(worst >= 0.9),
+                          "text": "In Sample1, of the cells the rule calls tumour, " + " and ".join(
+                              f"{ag[sg]['tumour_precision']:.0%} ({hub.p['seg_short'][sg].lower()})" for sg in ag)
+                          + " are annotated cancer or DCIS; of those it calls reference, " + " and ".join(
+                              f"{ag[sg]['reference_precision']:.1%}" for sg in ag) + " are annotated immune, fibroblast, smooth muscle, adipocyte or myoepithelial. "
+                          "Cells the annotation leaves unassigned are not counted. Threshold: 90%."})
+    _, limit = patient_level(hub, b3)
+    checks.append(limit)
+    log_checks(checks, log)
+    data = export_cohort(hub, [b1, b2, b3, b4], out_dir, checks=checks, table_build=b3, extra=extra)
+    return hub, [b1, b2, b3, b4], data
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--hub", required=True)
+    ap.add_argument("--hub", required=True, help="folder for the two hubs (created)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("ingest"); a.add_argument("--raw", required=True); a.add_argument("patients", nargs="+")
-    b = sub.add_parser("build"); b.add_argument("--config", default="1.1", choices=sorted(CONFIGS))
-    c = sub.add_parser("explain"); c.add_argument("build_a"); c.add_argument("build_b"); c.add_argument("genes", nargs="+")
-    d = sub.add_parser("top"); d.add_argument("build"); d.add_argument("-n", type=int, default=20)
-    e = sub.add_parser("demo"); e.add_argument("--raw", required=True); e.add_argument("--out", default="page")
+    e = sub.add_parser("demo", help="run both cohorts and write the page data")
+    e.add_argument("--visium", required=True, help="folder with the unpacked Zenodo 4739739 archives")
+    e.add_argument("--xenium", required=True, help="folder Xenium_human_breast_samples from Zenodo 18149456")
+    e.add_argument("--surface", required=True, help="triage-runs-genome-with-reasoning.tsv from Zenodo 24853723")
+    e.add_argument("--out", default="docs", help="folder for the page data (data.js and tissue thumbnails)")
+    e.add_argument("--tables", default="results"); e.add_argument("--lineage", default="lineage")
+    d = sub.add_parser("top", help="top genes of a build")
+    d.add_argument("profile", choices=sorted(PROFILES)); d.add_argument("build"); d.add_argument("-n", type=int, default=20)
+    c = sub.add_parser("explain", help="why ranks moved between two builds")
+    c.add_argument("profile", choices=sorted(PROFILES)); c.add_argument("build_a"); c.add_argument("build_b"); c.add_argument("genes", nargs="+")
     args = ap.parse_args(argv)
-    hub = Hub(args.hub)
-    if args.cmd == "ingest":
-        for p in args.patients:
-            hub.ingest(args.raw, p)
-    elif args.cmd == "build":
-        hub.build(args.config)
-    elif args.cmd == "explain":
-        r = hub.explain(args.build_a, args.build_b, args.genes)
-        print(r["cause"], json.dumps(r["data"]), json.dumps(r["method"], default=str)); print(r["table"].to_string())
-    elif args.cmd == "demo":
-        run_demo(hub, args.raw, args.out)
+    root = pathlib.Path(args.hub)
+    if args.cmd == "demo":
+        vh, vb, v = run_visium(root / "visium", args.visium, args.surface, args.out)
+        xh, xb, x = run_xenium(root / "xenium", args.xenium, args.surface, args.out)
+        write_page_data([v, x], args.out)
+        write_records({"spot_cohort": (vh, vb, "target_ranks.csv"), "single_cell_cohort": (xh, xb, "target_ranks_single_cell.csv")},
+                      args.tables, args.lineage)
     elif args.cmd == "top":
-        print(hub.robustness(args.build)[0].head(args.n).to_string())
+        print(Hub(root / args.profile, args.profile).robustness(args.build)[0].head(args.n).to_string())
+    elif args.cmd == "explain":
+        r = Hub(root / args.profile, args.profile).explain(args.build_a, args.build_b, args.genes)
+        print(r["cause"], json.dumps(r["data"]), r["change"])
+        print(r["table"].to_string())
 
 
 if __name__ == "__main__":

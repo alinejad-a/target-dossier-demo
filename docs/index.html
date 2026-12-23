@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{ /* layout: build strip on top, sticky target list left, one dossier right. Single dark theme by choice: it matches the carousel this demo belongs to. */
+:root{ /* layout: cohort tabs and build strip on top, sticky target list left, one dossier right. Single dark theme by choice: it matches the carousel this demo belongs to. */
   --ground:#0F1419; --panel:#171D25; --line:#2A3441; --text:#EEF2F6; --muted:#9AA7B5; --soft:#C4CDD8;
   --good:#4CC38A; --bad:#FF8A7A; --data:#E8B84A; --method:#8FB8FF;
   --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
@@ -30,21 +30,26 @@ button{font:inherit;color:inherit}
 <style>
 .top{padding:28px clamp(16px,4vw,40px) 20px;border-bottom:1px solid var(--line)}
 .top h1{font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:10px 0 8px}
-.top p{max-width:68ch;color:var(--soft);margin:0}
-.builds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:20px}
+.top p{max-width:72ch;color:var(--soft);margin:0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px}
+.tabs button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;text-align:left;line-height:1.25}
+.tabs button b{display:block;font:600 15px var(--display)} .tabs button span{font-size:12.5px;color:var(--muted)}
+.tabs button[aria-pressed="true"]{border-color:var(--good)} .tabs button[aria-pressed="true"] b{color:var(--good)}
+.builds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}
 .build{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;position:relative}
 .build.latest{border-color:var(--good)}
 .build h3{font-size:16px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .build .id{font:400 12px var(--mono);color:var(--muted)}
 .build dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0;font-size:13px}
 .build dt{color:var(--muted)} .build dd{margin:0}
-.chip{display:inline-block;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;border:1px solid currentColor}
+.chip{display:inline-block;font:500 11px/1.2 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;border:1px solid currentColor}
 .chip.data{color:var(--data)} .chip.method{color:var(--method)} .chip.good{color:var(--good)} .chip.bad{color:var(--bad)} .chip.quiet{color:var(--muted)}
 </style>
 <header class="top">
   <div class="eyebrow">Target dossier / working demo / built by Alireza Alinejad</div>
   <h1>A target dossier that rebuilds itself</h1>
-  <p>One command rebuilt every number on this page from raw files. Pick a target to see its evidence on the tissue, how it ranks under 12 pipeline variants, and why its rank moved between builds.</p>
+  <p>One command rebuilt every number on this page from raw files. Pick a cohort and a target to see its evidence on the tissue, how it ranks under every pipeline variant, and why its rank moved between builds.</p>
+  <div class="tabs" id="tabs" role="group" aria-label="Cohort"></div>
   <p id="lead2" style="margin-top:8px"></p>
   <div class="builds" id="builds"></div>
 </header>
@@ -56,12 +61,12 @@ button{font:inherit;color:inherit}
 @media (max-width:860px){.list{position:static;max-height:340px}}
 .list h2{font-size:13px;font-family:var(--mono);font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 14px 6px}
 .list .hint{font-size:12px;color:var(--muted);padding:0 14px 8px}
-.row{display:grid;grid-template-columns:44px minmax(0,1fr) 86px 44px;gap:8px;align-items:center;width:100%;padding:8px 14px;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) 86px 44px;gap:8px;align-items:center;width:100%;padding:8px 14px;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer}
 .row:hover{background:#1c232d} .row[aria-current="true"]{background:#1f2833;box-shadow:inset 3px 0 0 var(--good)}
 .row .rk{color:var(--muted);font:400 13px var(--mono)} .row .gn{font:500 14px var(--mono);overflow:hidden;text-overflow:ellipsis}
 .row .dl{font:400 12px var(--mono);text-align:right}
 .up{color:var(--good)} .down{color:var(--bad)} .flat{color:var(--muted)}
-.segs{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;height:12px}
+.segs{display:grid;gap:2px;height:12px}
 .segs i{background:var(--line);border-radius:1px} .segs i.on{background:var(--good)}
 </style>
 <main class="wrap">
@@ -72,23 +77,27 @@ button{font:inherit;color:inherit}
 <style>
 .d-head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:6px}
 .d-head h2{font-size:clamp(30px,4vw,44px);line-height:1;font-family:var(--mono);font-weight:500}
-.d-head .sub{color:var(--soft);max-width:60ch}
+.hist{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end;margin:14px 0 0;font:600 26px/1.1 var(--display)}
+.hist small{display:block;font:400 12px/1.6 var(--mono);color:var(--muted)}
+.hist i{font-style:normal;color:var(--muted)}
+.hist .nr{font:500 16px/1.7 var(--body);color:var(--muted)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0 6px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .tile b{display:block;font:600 28px/1.1 var(--display)} .tile span{color:var(--muted);font-size:13px}
 section.blk{margin-top:28px}
 section.blk>h3{font-size:19px;margin-bottom:4px}
-section.blk>p.note{color:var(--muted);font-size:13px;margin:0 0 12px;max-width:75ch}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+section.blk>p.note{color:var(--muted);font-size:13px;margin:0 0 12px;max-width:78ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.step .mv{font:600 24px/1.2 var(--display);margin:8px 0 4px} .step .mv small{font:400 13px var(--body);color:var(--muted)}
+.step .mv{font:600 22px/1.2 var(--display);margin:8px 0 4px} .step .mv small{font:400 13px var(--body);color:var(--muted)}
 .step p{margin:0;font-size:13px;color:var(--soft)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 th{font:500 12px var(--mono);color:var(--muted);letter-spacing:.03em}
 td.r,th.r{text-align:right}
-.grid td.cell{text-align:center;font:500 14px var(--mono);border:1px solid var(--line);min-width:120px}
+tr.cur td{background:#1f2833}
+.grid td.cell{text-align:center;font:500 14px var(--mono);border:1px solid var(--line);min-width:104px}
 .grid td.cell.in{background:rgba(76,195,138,.16);color:var(--good)} .grid td.cell.out{color:var(--muted)}
 .grid td.cell.primary{box-shadow:inset 0 0 0 2px var(--text)}
 .auc{position:relative;height:10px;background:var(--line);border-radius:5px;min-width:110px}
@@ -100,21 +109,19 @@ td.r,th.r{text-align:right}
 .map .cap{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-top:8px}
 .map .cap b{color:var(--text);font:500 12px var(--mono)}
 .modes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-.modes button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
-.modes button[aria-pressed="true"]{border-color:var(--good);color:var(--good)}
+.modes button,.pick button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+.modes button[aria-pressed="true"],.pick button[aria-pressed="true"]{border-color:var(--good);color:var(--good)}
 .legend{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--muted);margin-left:auto;flex-wrap:wrap}
 .legend .ramp{width:110px;height:8px;border-radius:4px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}
 .legend .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
-.hist{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end;margin:14px 0 0;font:600 26px/1.1 var(--display)}
-.hist small{display:block;font:400 12px/1.6 var(--mono);color:var(--muted)}
-.hist i{font-style:normal;color:var(--muted)}
 .vctl{display:flex;flex-wrap:wrap;gap:10px 28px;margin:0 0 12px;font-size:13px;color:var(--soft)}
 .vctl div{display:flex;align-items:center;gap:10px}
 .vctl input{width:180px;accent-color:var(--good)}
 .vctl output{font:400 12px var(--mono);color:var(--text);min-width:130px}
 .gtools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:20px 0 8px;font-size:13px;color:var(--soft)}
 .gtools input{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;color:var(--text);font:400 13px var(--mono);width:200px}
-#gmore{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+.pick{display:flex;gap:6px}
+.more{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
 .tag{font:400 11px var(--mono);color:var(--good);border:1px solid currentColor;border-radius:4px;padding:1px 5px;margin-left:8px}
 .volc{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
 .volc canvas{width:100%;display:block}
@@ -124,133 +131,183 @@ td.r,th.r{text-align:right}
 .check{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px;color:var(--soft)}
 .check b{display:block;color:var(--text);font:600 15px var(--display);margin:6px 0 4px}
 footer{border-top:1px solid var(--line);padding:22px clamp(16px,4vw,40px) 40px;color:var(--muted);font-size:13px}
-footer p{max-width:85ch;margin:0 0 8px}
+footer p{max-width:90ch;margin:0 0 8px}
 </style>
 
 <footer>
   <section class="blk" style="margin-top:0">
-    <h3 style="font-size:17px;color:var(--text);margin-bottom:10px">Checks run with the last build</h3>
+    <h3 style="font-size:17px;color:var(--text);margin-bottom:4px">Checks run with this cohort</h3>
+    <p class="note" id="checknote" style="color:var(--muted);font-size:13px;margin:0 0 12px"></p>
     <div class="checks" id="checks"></div>
   </section>
-  <p style="margin-top:22px"><b style="color:var(--soft)">What this is not.</b> Six patients, Visium spots (each spot mixes several cells), and a score that only asks whether a gene is higher in tumour regions than in the reference tissue of the same section. A high rank means tumour-enriched RNA in this cohort. It does not make a gene a validated drug target, and robustness across pipeline variants is not biological validity.</p>
+  <p style="margin-top:22px"><b style="color:var(--soft)">What this is not.</b> <span id="caveat"></span></p>
   <p id="credit"></p>
 </footer>
 
 <script src="data.js"></script>
 <script>
 (function(){
-const D = window.DOSSIER; if(!D){document.getElementById('dossier').textContent='data.js did not load.';return;}
+const ALL=window.DOSSIER&&window.DOSSIER.cohorts; if(!ALL){document.getElementById('dossier').textContent='data.js did not load.';return;}
 const $=(s,r=document)=>r.querySelector(s), el=(t,c,h)=>{const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e;};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const B=D.builds, last=B.length-1, TOP=D.meta.top_n, V=D.variants, PI=V.findIndex(v=>v.primary);
-const P=Object.fromEntries(D.patients.map(p=>[p.patient_id,p]));
 const fmt=n=>n==null?'n/a':Number(n).toLocaleString('en-US');
+const rkt=x=>x==null?'not ranked':'#'+fmt(x);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const pf=p=>p>=0.001?p.toPrecision(2):p.toExponential(1);
 const NORM={logcp10k:'log CP10k',pearson:'Pearson residuals'}, STAT={auc:'AUC',meandiff:'mean difference'};
-const LAB=Object.fromEntries(D.meta.label_versions.map(l=>[l.id,l]));
+const PREFIX={visium:'',xenium:'sc-'};
+/* state of the open cohort */
+let D,B,last,TOP,V,PI,P,LAB,SEGS,UNIT,VO,G,GI,VI,VG,HAS,SC,imgs={};
+let current=null, mode='expr', VS=null, vP=1.301, vF=0, gQ='', gN=25, vDrag=false, sSort='rank';
+const href=g=>'#'+PREFIX[D.key]+g;
+const segShort=id=>(SEGS.find(s=>s.id===id)||{short:id}).short;
+const byRank=(a,b)=>(a.primary[last]??1e9)-(b.primary[last]??1e9)||(a.primary[last-1]??1e9)-(b.primary[last-1]??1e9);
 
-/* builds strip */
-B.forEach((b,i)=>{
-  const c=el('div','build'+(i===last?' latest':''));
-  const cause=i===0?'<span class="chip quiet">first build</span>':`<span class="chip ${b.cause}">${b.cause} changed</span>`;
-  c.innerHTML=`<h3>Build ${i+1} <span class="id">${esc(b.id)}</span></h3><div style="margin-top:8px">${cause}</div>
-  <dl><dt>Cohort</dt><dd class="num">${b.n_patients} patients${b.added.length?` (+${b.added.length})`:''}</dd>
-  <dt>Method</dt><dd>release ${esc(b.config)}, ${esc(b.aggregate)} across patients</dd>
-  <dt>Genes ranked</dt><dd class="num">${fmt(b.n_genes)}</dd>
-  <dt>Recomputed</dt><dd class="num">${b.computed} of ${b.computed+b.reused} per-patient steps, ${b.seconds.toFixed(1)} s</dd></dl>`;
-  $('#builds').append(c);
-});
-
-/* target list */
+function load(key){
+  D=ALL.find(c=>c.key===key)||ALL[0];
+  B=D.builds; last=B.length-1; TOP=D.meta.top_n; V=D.variants; PI=V.findIndex(v=>v.primary);
+  P=Object.fromEntries(D.patients.map(p=>[p.patient_id,p])); LAB=Object.fromEntries(D.meta.label_versions.map(l=>[l.id,l]));
+  SEGS=D.meta.segmentations; UNIT=D.unit; VO=D.volcano||null; G=D.genes||null; SC=D.segcompare||null;
+  HAS=new Set(D.targets.map(t=>t.gene)); VG={}; VI=null; GI={};
+  if(G) G.names.forEach((n,i)=>{GI[n]=i;});
+  if(VO&&G){VI=new Int32Array(G.names.length).fill(-1); VO.gi.forEach((gi,k)=>{VI[gi]=k;});
+    let xm=0, ym=0; for(let k=0;k<VO.lfc.length;k++){xm=Math.max(xm,Math.abs(VO.lfc[k])); ym=Math.max(ym,VO.nlp[k]);} VO.xm=Math.ceil(xm); VO.ym=Math.ceil(ym);
+    D.targets.forEach(t=>{const gi=GI[t.gene]; if(gi!=null&&VI[gi]>=0) VG[t.gene]=VI[gi];});}
+  gQ=''; gN=25; mode='expr'; vP=1.301; vF=0; sSort='rank';
+  /* cohort tabs */
+  $('#tabs').innerHTML=ALL.map(c=>`<button type="button" data-k="${c.key}" aria-pressed="${c.key===D.key}"><b>${esc(c.title)}</b><span>${c.patients.length} patients, ${esc(c.assay)}${c.meta.segmentations.length>1?', '+c.meta.segmentations.length+' segmentations':''}</span></button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=ALL.find(x=>x.key===b.dataset.k); location.hash=PREFIX[c.key]+(c.targets.some(t=>t.gene==='ERBB2')?'ERBB2':c.targets[0].gene);});
+  /* builds strip */
+  $('#builds').innerHTML='';
+  B.forEach((b,i)=>{const c=el('div','build'+(i===last?' latest':''));
+    const cause=i===0?'<span class="chip quiet">first build</span>':`<span class="chip ${b.cause}">${b.cause} changed</span>`;
+    const meth=`release ${esc(b.config)}: ${esc(b.aggregate)} across patients${SEGS.length>1?', '+esc(segShort(b.primary_seg)).toLowerCase():''}${b.universe==='surface'?', surface proteins only':''}`;
+    c.innerHTML=`<h3>Build ${i+1} <span class="id">${esc(b.id)}</span></h3><div style="margin-top:8px">${cause}</div>
+    <dl><dt>Cohort</dt><dd class="num">${b.n_patients} patient${b.n_patients>1?'s':''}${b.added.length?` (+${b.added.length})`:''}</dd>
+    <dt>Method</dt><dd>${meth}</dd>
+    <dt>Genes ranked</dt><dd class="num">${fmt(b.n_genes)}</dd>
+    <dt>Recomputed</dt><dd class="num">${b.computed} of ${b.computed+b.reused} per-patient steps, ${b.seconds.toFixed(1)} s</dd></dl>`;
+    $('#builds').append(c);});
+  /* target list */
+  const n=$('#list'); n.innerHTML=''; const TBL=D.meta.table_build, narrowed=B[last].universe!==B[0].universe;
+  const block=(title,hint,items)=>{if(!items.length) return; n.append(el('h2',null,title)); n.append(el('div','hint',hint));
+    items.forEach(t=>{const r=el('button','row'); r.type='button'; r.dataset.gene=t.gene;
+      const segs=t.ranks[last].map(x=>`<i class="${x!=null&&x<=TOP?'on':''}"></i>`).join('');
+      r.innerHTML=`<span class="rk num">${t.primary[last]==null?'&ndash;':'#'+t.primary[last]}</span><span class="gn">${esc(t.gene)}</span><span class="segs" style="grid-template-columns:repeat(${V.length},1fr)" title="${t.n_top[last]??0} of ${V.length} variants in the top ${TOP}">${segs}</span><span class="dl num">${narrowed?(t.primary[TBL]==null?'<span class="flat">n/a</span>':'<span class="flat">#'+fmt(t.primary[TBL])+'</span>'):delta(t)}</span>`;
+      r.onclick=()=>{location.hash=PREFIX[D.key]+t.gene}; n.append(r);});};
+  const uni=B[last].universe==='surface'?' surface proteins':' genes';
+  block('Top ranked, build '+(last+1),`Rank among ${fmt(B[last].n_genes)}${uni}, gene, variants in the top ${TOP} (of ${V.length}), ${narrowed?'rank among all '+fmt(B[TBL].n_genes)+' genes in build '+(TBL+1):'rank change since build 1'}.`,D.targets.filter(t=>t.group==='top').sort(byRank));
+  block('Top 15 in an earlier build',narrowed?'A dash: no longer ranked, because fewer than '+D.meta.surface_min_databases+' of 5 databases list it as a surface protein.':'Not in the top 15 now.',D.targets.filter(t=>t.group==='fell').sort(byRank));
+  block('Watchlist','Antigens of approved or late-stage antibody-drug conjugates (ChEMBL mechanism records).',D.targets.filter(t=>t.group==='watch').sort(byRank));
+  /* checks, caveat, credit, lead */
+  $('#checks').innerHTML=''; D.checks.forEach(c=>{const k=c.pass===null?['data','limit']:c.pass?['good','pass']:['bad','fail'];
+    $('#checks').append(el('div','check',`<span class="chip ${k[0]}">${k[1]}</span><b>${esc(c.title)}</b>${esc(c.text)}`));});
+  $('#checknote').textContent=`Run on build ${D.meta.table_build+1}, the last build that ranks all genes, unless a check says otherwise.`;
+  $('#caveat').textContent=D.meta.caveat; $('#credit').innerHTML=`Data: ${esc(D.meta.dataset)} Generated ${esc(D.meta.generated)}.`;
+  const eg=D.targets.find(t=>t.gene==='ERBB2');
+  if(eg){const all=[], surf=[]; B.forEach((b,i)=>{const x=eg.primary[i]; (b.universe==='surface'?surf:all).push(x==null?'not ranked':'#'+fmt(x));});
+    const sb=B.find(b=>b.universe==='surface');
+    $('#lead2').innerHTML=`This cohort opens on <a href="${href('ERBB2')}">ERBB2</a>: rank ${all.join(', then ')} among all genes${surf.length?', and '+surf.join(', then ')+' of '+fmt(sb.n_genes)+' once only surface proteins are ranked':''}. The line under the gene name shows these ranks, and the cards below it say why they moved.`;}
+  else $('#lead2').innerHTML='';
+  /* tissue images */
+  imgs={}; D.patients.forEach(p=>{if(!p.img) return; const im=new Image(); im.onload=redrawMaps; im.src=p.img; imgs[p.patient_id]=im;});
+}
 function delta(t){const a=t.primary[0], z=t.primary[last]; if(a==null||z==null) return '<span class="flat">n/a</span>';
   const d=a-z; return d>0?`<span class="up">&#9650;${d}</span>`:d<0?`<span class="down">&#9660;${-d}</span>`:'<span class="flat">0</span>';}
-function listBlock(title,hint,items){
-  const n=$('#list'); n.append(el('h2',null,title)); n.append(el('div','hint',hint));
-  items.forEach(t=>{const r=el('button','row'); r.type='button'; r.dataset.gene=t.gene;
-    const segs=t.ranks[last].map(x=>`<i class="${x!=null&&x<=TOP?'on':''}"></i>`).join('');
-    r.innerHTML=`<span class="rk num">${t.primary[last]==null?'n/a':'#'+t.primary[last]}</span><span class="gn">${esc(t.gene)}</span><span class="segs" title="${t.n_top[last]} of 12 variants in the top ${TOP}">${segs}</span><span class="dl num">${delta(t)}</span>`;
-    r.onclick=()=>{location.hash=t.gene}; n.append(r);});
-}
-const byRank=(a,b)=>(a.primary[last]??1e9)-(b.primary[last]??1e9);
-listBlock('Top ranked, build '+(last+1),`Rank, gene, variants in the top ${TOP} (of 12), rank change since build 1.`,D.targets.filter(t=>t.group==='top').sort(byRank));
-listBlock('Fell out of the top since an earlier build','Ranked in the top 15 before, not now.',D.targets.filter(t=>t.group==='fell').sort(byRank));
-listBlock('Watchlist','Antigens of approved or late-stage antibody-drug conjugates (ChEMBL mechanism records).',D.targets.filter(t=>t.group==='watch').sort(byRank));
 
 /* maps */
 const RAMP=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
 const ramp=v=>{const x=Math.max(0,Math.min(1,v))*4,i=Math.min(3,Math.floor(x)),f=x-i,a=RAMP[i],b=RAMP[i+1];return `rgb(${a.map((c,k)=>Math.round(c+(b[k]-c)*f)).join(',')})`;};
 const REG={t:'#E8B84A',r:'#8FB8FF',x:'#59636f'};
-const imgs={}; let mode='expr', current=null;
 function drawMap(cv,p,t){
   const dpr=Math.min(2,window.devicePixelRatio||1), W=cv.clientWidth||240, s=W/p.w;
   cv.width=Math.round(W*dpr); cv.height=Math.round(p.h*s*dpr); const g=cv.getContext('2d'); g.setTransform(dpr*s,0,0,dpr*s,0,0);
   g.fillStyle='#0b0f13'; g.fillRect(0,0,p.w,p.h);
   const im=imgs[p.patient_id]; if(im&&im.complete&&im.naturalWidth){g.globalAlpha=mode==='he'?1:.45; g.drawImage(im,0,0,p.w,p.h); g.globalAlpha=1;}
   if(mode==='he') return;
-  const e=t.expr[p.patient_id]?b64(t.expr[p.patient_id]):null, r=p.spot_r;
+  const e=t.expr[p.patient_id]?b64(t.expr[p.patient_id]):null, r=p.spot_r, sq=!p.img;
   for(let i=0;i<p.x.length;i++){
     if(mode==='expr'){ if(!e) continue; g.fillStyle=ramp(e[i]/255);} else g.fillStyle=REG[p.region[i]];
-    g.beginPath(); g.arc(p.x[i],p.y[i],r,0,6.2832); g.fill();
+    if(sq) g.fillRect(p.x[i]-r,p.y[i]-r,2*r,2*r); else {g.beginPath(); g.arc(p.x[i],p.y[i],r,0,6.2832); g.fill();}
   }
 }
 function redrawMaps(){ if(!current) return; document.querySelectorAll('.map canvas').forEach(cv=>drawMap(cv,P[cv.dataset.p],current)); }
-D.patients.forEach(p=>{const im=new Image(); im.onload=redrawMaps; im.src=p.img; imgs[p.patient_id]=im;});
 addEventListener('resize',redrawMaps);
 
 /* dossier */
 function show(gene){
-  const t=D.targets.find(x=>x.gene===gene)||D.targets.filter(x=>x.group==='top').sort(byRank)[0]; current=t;
+  const t=D.targets.find(x=>x.gene===gene)||D.targets.find(x=>x.gene==='ERBB2')||D.targets.filter(x=>x.group==='top').sort(byRank)[0]; current=t;
   document.querySelectorAll('.row').forEach(r=>r.setAttribute('aria-current',r.dataset.gene===t.gene));
-  const b=B[last], k=t.n_top[last], rk=t.primary[last];
-  const verdict=k>=10?['good',`holds: top ${TOP} in ${k} of 12 variants`]:k>=4?['data',`depends on the pipeline: ${k} of 12`]:k>=1?['bad',`fragile: top ${TOP} in ${k} of 12 variants`]:['quiet',`not in the top ${TOP} under any variant`];
-  const hist=t.primary.map((x,i)=>`<span><small>build ${i+1}</small>${x==null?'n/a':'#'+fmt(x)}</span>`).join('<i>&rarr;</i>');
-  const rr=t.ranks[last].filter(x=>x!=null), best=Math.min(...rr), worst=Math.max(...rr);
-  let h=`<div class="d-head"><div><div class="eyebrow">Target dossier / build ${last+1} / ${esc(b.id)}</div><h2>${esc(t.gene)}</h2></div>
+  let bi=last; while(bi>0&&t.primary[bi]==null) bi--;            /* the newest build that ranks this gene */
+  const b=B[bi], N=b.top_n, k=t.n_top[bi]??0, rk=t.primary[bi], NV=V.length, dropped=bi<last;
+  const verdict=dropped?['quiet',`not ranked in build ${last+1}: not a surface protein`]:k>=Math.ceil(NV*.8)?['good',`holds: top ${N} in ${k} of ${NV} variants`]:k>=Math.ceil(NV/3)?['data',`depends on the pipeline: ${k} of ${NV}`]:k>=1?['bad',`fragile: top ${N} in ${k} of ${NV} variants`]:['quiet',`not in the top ${N} under any variant`];
+  const hist=t.primary.map((x,i)=>`<span><small>build ${i+1}, of ${fmt(B[i].n_genes)}</small>${x==null?'<span class="nr">not ranked</span>':'#'+fmt(x)}</span>`).join('<i>&rarr;</i>');
+  const rr=t.ranks[bi].filter(x=>x!=null), best=rr.length?Math.min(...rr):null, worst=rr.length?Math.max(...rr):null;
+  const score=UNIT==='spot'?'is the gene higher in pathologist-marked tumour spots than in reference tissue of the same section, per patient, then combined across patients.':'is the gene higher in tumour cells than in stromal and immune cells of the same section, per patient, then combined across patients.';
+  const surf=t.surface_n==null?'':` Surface protein according to ${t.surface_n} of 5 databases${t.surface_n>=D.meta.surface_min_databases?'':' (below the '+D.meta.surface_min_databases+' needed for the surface filter)'}.`;
+  let h=`<div class="d-head"><div><div class="eyebrow">${esc(D.title)} / target dossier / build ${bi+1} / ${esc(b.id)}</div><h2>${esc(t.gene)}</h2></div>
    <span class="chip ${verdict[0]}">${verdict[1]}</span></div>
    <div class="hist num" aria-label="Rank in each build">${hist}</div>
-   <p class="sub" style="color:var(--soft);margin:12px 0 0;max-width:70ch">${t.watch?esc(t.watch)+' ':''}Score: is the gene higher in pathologist-marked tumour spots than in reference tissue of the same section, per patient, then combined across patients.</p>
+   <p class="sub" style="color:var(--soft);margin:12px 0 0;max-width:74ch">${t.watch?esc(t.watch)+' ':''}Score: ${score}${surf}</p>
    <div class="tiles">
-    <div class="tile"><b class="num">${rk==null?'n/a':'#'+fmt(rk)}</b><span>rank now, of ${fmt(b.n_genes)} genes (build ${last+1}, primary variant)</span></div>
-    <div class="tile"><b class="num">${k} of 12</b><span>pipeline variants put it in the top ${TOP}</span></div>
-    <div class="tile"><b class="num">#${fmt(best)} to #${fmt(worst)}</b><span>best and worst rank across the 12 variants</span></div>
+    <div class="tile"><b class="num">${rkt(rk)}</b><span>rank in build ${bi+1}, of ${fmt(b.n_genes)} ${b.universe==='surface'?'surface proteins':'genes'} (primary variant)</span></div>
+    <div class="tile"><b class="num">${k} of ${NV}</b><span>pipeline variants put it in the top ${N}</span></div>
+    <div class="tile"><b class="num">${best==null?'n/a':'#'+fmt(best)+' to #'+fmt(worst)}</b><span>best and worst rank across the ${NV} variants</span></div>
     <div class="tile"><b class="num">${t.per_patient.filter(x=>x.auc>0.5).length} of ${t.per_patient.length}</b><span>patients with tumour &gt; reference (AUC above 0.5)</span></div>
    </div>`;
   /* history */
   h+=`<section class="blk"><h3>What changed, and why</h3><p class="note">Each build records its inputs by hash and its method. Comparing two manifests names the cause of a rank change. Where both changed, the counterfactual builds split the move.</p><div class="steps">`;
   for(let i=1;i<=last;i++){const a=t.primary[i-1], z=t.primary[i], bb=B[i];
-    const why=bb.cause==='data'?`${bb.added.length} new patients: ${bb.added.map(id=>esc(P[id].source_id)).sort().join(', ')}. Method unchanged.`:`Method release ${esc(B[i-1].config)} to ${esc(bb.config)}: ${esc(B[i-1].aggregate)} to ${esc(bb.aggregate)} across patients. Data unchanged.`;
-    h+=`<div class="step"><span class="chip ${bb.cause}">cause: ${bb.cause}</span><div class="mv num">${a==null?'n/a':'#'+fmt(a)} &rarr; ${z==null?'n/a':'#'+fmt(z)} <small>build ${i} to ${i+1}</small></div><p>${why}</p></div>`;}
-  if(t.split&&t.primary[0]!=null&&t.primary[last]!=null){const sg=v=>(v>0?'+':v<0?'&minus;':'')+fmt(Math.abs(v)), tot=t.primary[last]-t.primary[0];
-    h+=`<div class="step"><span class="chip quiet">build 1 to ${last+1}, split by cause</span><div class="mv num" style="display:flex;flex-wrap:wrap;gap:2px 16px"><span style="white-space:nowrap"><span style="color:var(--data)">${sg(t.split.data)}</span> <small>data</small></span><span style="white-space:nowrap"><span style="color:var(--method)">${sg(t.split.method)}</span> <small>method</small></span></div><p>The rank moved ${sg(tot)} positions in total (minus is a better rank). The split averages both orders of applying the two changes. With the old data and the new method it would rank #${fmt(t.split.old_data_new_method)}.</p></div>`;}
+    const why=bb.cause==='data'?`${bb.added.length} new patient${bb.added.length>1?'s':''}: ${bb.added.map(id=>esc(P[id].source_id)).sort().join(', ')}. Method unchanged.`:`Method release ${esc(B[i-1].config)} to ${esc(bb.config)}: ${esc(bb.change)}. Data unchanged.`;
+    h+=`<div class="step"><span class="chip ${bb.cause}">cause: ${bb.cause}</span><div class="mv num">${rkt(a)} &rarr; ${rkt(z)} <small>build ${i} to ${i+1}</small></div><p>${why}</p></div>`;}
+  const TB=D.meta.table_build;
+  if(t.split&&t.primary[0]!=null&&t.primary[TB]!=null){const sg=v=>(v>0?'+':v<0?'&minus;':'')+fmt(Math.abs(v)), tot=t.primary[TB]-t.primary[0];
+    h+=`<div class="step"><span class="chip quiet">build 1 to ${TB+1}, split by cause</span><div class="mv num" style="display:flex;flex-wrap:wrap;gap:2px 16px"><span style="white-space:nowrap"><span style="color:var(--data)">${sg(t.split.data)}</span> <small>data</small></span><span style="white-space:nowrap"><span style="color:var(--method)">${sg(t.split.method)}</span> <small>method</small></span></div><p>The rank moved ${sg(tot)} ${Math.abs(tot)===1?'position':'positions'} in total (minus is a better rank). The split averages both orders of applying the changes. With the old data and the new method it would rank #${fmt(t.split.old_data_new_method)}.</p></div>`;}
   h+=`</div></section>`;
-  /* robustness grid */
-  const labs=D.meta.label_versions, rows=[['logcp10k','auc'],['logcp10k','meandiff'],['pearson','auc'],['pearson','meandiff']];
-  h+=`<section class="blk"><h3>Does it survive someone else's pipeline?</h3><p class="note">Rank under each of 12 variants: 2 normalisations &times; 2 statistics &times; 3 region-label versions. Green cells are in the top ${TOP}. The outlined cell is the primary variant.</p><div class="scroll"><table class="grid"><thead><tr><th></th>${labs.map(l=>`<th style="text-align:center">${esc(l.short)}</th>`).join('')}</tr></thead><tbody>`;
-  rows.forEach(([n,s])=>{h+=`<tr><th>${NORM[n]} / ${STAT[s]}</th>`+labs.map(l=>{const i=V.findIndex(v=>v.norm===n&&v.stat===s&&v.label===l.id), x=t.ranks[last][i];
-    return `<td class="cell num ${x!=null&&x<=TOP?'in':'out'}${i===PI?' primary':''}">${x==null?'n/a':'#'+x}</td>`;}).join('')+`</tr>`;});
+  /* robustness grid: one column per segmentation and label version */
+  const labs=D.meta.label_versions, rows=[['logcp10k','auc'],['logcp10k','meandiff'],['pearson','auc'],['pearson','meandiff']], cols=[];
+  SEGS.forEach(s=>labs.forEach(l=>cols.push([s,l])));
+  h+=`<section class="blk"><h3>Does it survive someone else's pipeline?</h3><p class="note">Rank in build ${bi+1} under each of ${NV} variants: ${SEGS.length>1?SEGS.length+' segmentations &times; ':''}2 normalisations &times; 2 statistics &times; ${labs.length} label versions. Green cells are in the top ${N}. The outlined cell is the primary variant${dropped?'. Build '+(last+1)+' does not rank this gene, so this is the newest build that does':''}.</p><div class="scroll"><table class="grid"><thead><tr><th></th>${cols.map(([s,l])=>`<th style="text-align:center">${SEGS.length>1?esc(s.short)+',<br>':''}${esc(l.short)}</th>`).join('')}</tr></thead><tbody>`;
+  const pv=bi===last?PI:V.findIndex(v=>v.seg===b.primary_seg&&v.norm===V[PI].norm&&v.label===V[PI].label&&v.stat===V[PI].stat);
+  rows.forEach(([n,s])=>{h+=`<tr><th>${NORM[n]} / ${STAT[s]}</th>`+cols.map(([sg,l])=>{const i=V.findIndex(v=>v.seg===sg.id&&v.norm===n&&v.stat===s&&v.label===l.id), x=t.ranks[bi][i];
+    return `<td class="cell num ${x!=null&&x<=N?'in':'out'}${i===pv?' primary':''}">${x==null?'n/a':'#'+fmt(x)}</td>`;}).join('')+`</tr>`;});
   h+=`</tbody></table></div></section>`;
+  /* segmentation: every gene under both */
+  if(SC&&G){const a=SC.segs[0], z=SC.segs[1], ia=GI[t.gene], ra=ia==null?null:SC.ranks[a][ia], rz=ia==null?null:SC.ranks[z][ia];
+    h+=`<section class="blk"><h3>What re-segmentation does to every gene</h3><p class="note">The same raw transcripts, counted two ways. ${esc(segShort(a))}: ${esc(SEGS.find(s=>s.id===a).desc).replace(/(\d) um\b/g,'$1 \u00b5m')}. ${esc(segShort(z))}: ${esc(SEGS.find(s=>s.id===z).desc)}. In build ${SC.build+1}, ${SC.top_overlap} of the top ${SC.top_n} genes are the same under both and the rank correlation over ${fmt(SC.n_genes)} genes is ${SC.rho.toFixed(2)}, but ${SC.moved10} genes move more than 10 places. ${ra!=null?`${esc(t.gene)}: ${rkt(ra)} with ${esc(segShort(a)).toLowerCase()}, ${rkt(rz)} with ${esc(segShort(z)).toLowerCase()}.`:''}</p>
+    <div class="volc"><canvas id="segplot" role="img" aria-label="Rank of every gene under the two segmentations, ${esc(t.gene)} highlighted"></canvas><div class="vtip" id="stip" hidden></div></div>
+    <div class="gtools"><label for="gq">Find any gene</label><input type="search" id="gq" placeholder="for example ERBB2" value="${esc(gQ)}" autocomplete="off" spellcheck="false">
+    <div class="pick" role="group" aria-label="Order"><button type="button" data-s="rank" aria-pressed="${sSort==='rank'}">Best rank first</button><button type="button" data-s="change" aria-pressed="${sSort==='change'}">Largest change first</button></div><span id="gcount"></span></div>
+    <div class="scroll"><table id="stab"></table></div><button type="button" class="more" id="gmore">Show 25 more</button></section>`;}
   /* evidence */
-  h+=`<section class="blk"><h3>Evidence, patient by patient</h3><p class="note">Primary variant. AUC is the chance that a random tumour spot shows more of the gene than a random reference spot in the same section; 0.5 means no difference.</p><div class="scroll"><table><thead><tr><th>Patient</th><th>Subtype</th><th>In cohort since</th><th class="r">Tumour spots</th><th class="r">Reference spots</th><th class="r">Detected, tumour</th><th class="r">Detected, reference</th><th class="r">AUC</th><th style="min-width:130px"></th></tr></thead><tbody>`;
+  const U=UNIT==='spot'?'spots':'cells';
+  h+=`<section class="blk"><h3>Evidence, patient by patient</h3><p class="note">Primary variant of build ${last+1}${SEGS.length>1?' ('+esc(segShort(B[last].primary_seg)).toLowerCase()+')':''}. AUC is the chance that a random tumour ${UNIT} shows more of the gene than a random reference ${UNIT} in the same section; 0.5 means no difference.</p><div class="scroll"><table><thead><tr><th>Patient</th><th>Subtype</th><th>In cohort since</th><th class="r">Tumour ${U}</th><th class="r">Reference ${U}</th><th class="r">Detected, tumour</th><th class="r">Detected, reference</th><th class="r">AUC</th><th style="min-width:130px"></th></tr></thead><tbody>`;
   t.per_patient.forEach(x=>{const p=P[x.patient_id], lo=Math.min(.5,x.auc), w=Math.abs(x.auc-.5);
     h+=`<tr><td class="mono">${esc(p.source_id)}<br><span style="color:var(--muted)">${esc(p.patient_id)}</span></td><td>${esc(p.subtype)}</td><td>build ${p.since}</td><td class="r num">${fmt(p.n_tumour)}</td><td class="r num">${fmt(p.n_reference)}</td><td class="r num">${Math.round(x.det_t*100)}%</td><td class="r num">${Math.round(x.det_r*100)}%</td><td class="r num">${x.auc.toFixed(2)}</td><td><div class="auc"><i style="left:${lo*100}%;width:${w*100}%;background:${x.auc>=.5?'var(--good)':'var(--bad)'}"></i></div></td></tr>`;});
   h+=`</tbody></table></div></section>`;
+  /* patients as the unit */
   if(VO&&G){const pt=t.patient;
     const own=pt?`${esc(t.gene)}: log2 fold change ${pt.lfc>=0?'+':''}${pt.lfc.toFixed(2)}, p = ${pt.p.toPrecision(2)}, adjusted p = ${pt.adj.toFixed(2)}.`:`${esc(t.gene)} was too low in the pooled counts to be tested.`;
-    h+=`<section class="blk"><h3>With patients as the unit</h3><p class="note">Spots from one section are not independent, so this is the stricter view: counts pooled per patient and region, then a paired test of tumour against reference across ${VO.n_patients} patients, for every tested gene. ${VO.n_sig} of ${fmt(VO.lfc.length)} genes pass adjusted p &lt; 0.05; the smallest adjusted p is ${VO.min_adj.toFixed(2)}. ${own}</p>
+    h+=`<section class="blk"><h3>With patients as the unit</h3><p class="note">Spots from one section are not independent, so this is the stricter view: counts pooled per patient and region, then a paired test of tumour against reference across ${VO.n_patients} patients, for every tested gene of build ${D.meta.table_build+1}. ${VO.n_sig} of ${fmt(VO.lfc.length)} genes pass adjusted p &lt; 0.05; the smallest adjusted p is ${VO.min_adj.toFixed(2)}. ${own}</p>
     <div class="vctl"><div><label for="vp">p-value line</label><input type="range" id="vp" min="0" max="${VO.ym}" step="0.05" value="${vP}"><output id="vpo" for="vp"></output></div>
     <div><label for="vf">Fold-change lines</label><input type="range" id="vf" min="0" max="2" step="0.05" value="${vF}"><output id="vfo" for="vf"></output></div></div>
     <div class="volc"><canvas id="volcano" role="img" aria-label="Volcano plot of the patient-level test, ${esc(t.gene)} highlighted"></canvas><div class="vtip" id="vtip" hidden></div></div>
     <p class="note" id="vcount" style="margin:10px 0 0"></p>
     <div class="gtools"><label for="gq">Find any gene</label><input type="search" id="gq" placeholder="for example KRT8" value="${esc(gQ)}" autocomplete="off" spellcheck="false"><span id="gcount"></span></div>
-    <div class="scroll"><table id="gtab"></table></div><button type="button" id="gmore">Show 25 more</button></section>`;}
-  h+=`<section class="blk"><h3>On the tissue</h3><p class="note">One Visium section per patient. Expression is log CP10k on one colour scale for all six sections (0 to ${t.expr_max.toFixed(1)}). Regions are the primary label version.</p>
-   <div class="modes"><button type="button" data-m="expr" aria-pressed="${mode==='expr'}">${esc(t.gene)} expression</button><button type="button" data-m="region" aria-pressed="${mode==='region'}">Tumour and reference regions</button><button type="button" data-m="he" aria-pressed="${mode==='he'}">H&amp;E only</button>
-   <div class="legend"><span>low</span><span class="ramp"></span><span>high</span><span><i class="sw" style="background:#E8B84A"></i>tumour</span><span><i class="sw" style="background:#8FB8FF"></i>reference</span><span><i class="sw" style="background:#59636f"></i>excluded</span></div></div><div class="maps">`;
-  D.patients.forEach(p=>{h+=`<div class="map"><canvas data-p="${esc(p.patient_id)}" role="img" aria-label="Section of patient ${esc(p.source_id)}"></canvas><div class="cap"><b>${esc(p.source_id)}</b><span>${esc(p.subtype)}, ${fmt(p.x.length)} spots</span></div></div>`;});
+    <div class="scroll"><table id="gtab"></table></div><button type="button" class="more" id="gmore">Show 25 more</button></section>`;}
+  /* tissue */
+  const anyImg=D.patients.some(p=>p.img), sampled=D.patients.some(p=>p.n_shown<p.n_units);
+  h+=`<section class="blk"><h3>On the tissue</h3><p class="note">One section per patient${sampled?', drawn from a random sample of up to '+fmt(Math.max(...D.patients.map(p=>p.n_shown)))+' cells each':''}. Expression is log CP10k on one colour scale for all sections (0 to ${t.expr_max.toFixed(1)}). Regions are the primary label version of build ${last+1}.</p>
+   <div class="modes"><button type="button" data-m="expr" aria-pressed="${mode==='expr'}">${esc(t.gene)} expression</button><button type="button" data-m="region" aria-pressed="${mode==='region'}">Tumour and reference ${U}</button>${anyImg?`<button type="button" data-m="he" aria-pressed="${mode==='he'}">H&amp;E only</button>`:''}
+   <div class="legend"><span>low</span><span class="ramp"></span><span>high</span><span><i class="sw" style="background:#E8B84A"></i>tumour</span><span><i class="sw" style="background:#8FB8FF"></i>reference</span><span><i class="sw" style="background:#59636f"></i>excluded</span></div></div><div class="maps" style="grid-template-columns:repeat(auto-fill,minmax(${D.patients.length<=2?340:230}px,1fr))">`;
+  D.patients.forEach(p=>{h+=`<div class="map"><canvas data-p="${esc(p.patient_id)}" role="img" aria-label="Section of patient ${esc(p.source_id)}"></canvas><div class="cap"><b>${esc(p.source_id)}</b><span>${esc(p.subtype)}, ${fmt(p.n_units)} ${U}</span></div></div>`;});
   h+=`</div></section>`;
   /* lineage */
-  const L=[`build        ${b.id}   created ${b.created}`,`cohort       ${b.cohort_sha}   (${b.n_patients} patients, consent scope "research" checked in the cohort query)`,`method       ${b.method_sha}   release ${b.config}, aggregate=${b.aggregate}`,`code         ${b.code_sha}   target_dossier.py`,`primary      ${V[PI].norm} | ${V[PI].label} | ${V[PI].stat}`,`label rule   ${LAB[V[PI].label].rule_sha}   ${LAB[V[PI].label].desc}`,``,`raw inputs (sha256, first 12)        counts matrix   annotation     section`];
-  D.patients.forEach(p=>L.push(`  ${p.source_id.padEnd(10)} ${p.patient_id}       ${p.matrix_sha}    ${p.annotation_sha}   ${p.section_id}`));
+  const bl=B[last], pvl=V[PI], li=D.meta.lineage_inputs;
+  const L=[`build        ${bl.id}   created ${bl.created}`,`cohort       ${bl.cohort_sha}   (${bl.n_patients} patients, consent scope "research" checked in the cohort query)`,`method       ${bl.method_sha}   release ${bl.config}, aggregate=${bl.aggregate}, universe=${bl.universe}`,`code         ${bl.code_sha}   target_dossier.py`,`primary      ${pvl.seg} | ${pvl.norm} | ${pvl.label} | ${pvl.stat}`,`label rule   ${LAB[pvl.label].rule_sha}   ${LAB[pvl.label].desc}`];
+  if(bl.surface_list_sha) L.push(`surface list ${bl.surface_list_sha}   genes called surface by >= ${D.meta.surface_min_databases} of UniProt, GO, SURFY, CSPA, HPA (Zenodo 24853723)`);
+  L.push('',`raw inputs (sha256, first 12)        ${li[0].padEnd(15)} ${li[1].padEnd(14)} section`);
+  D.patients.forEach(p=>L.push(`  ${p.source_id.padEnd(10)} ${p.patient_id}       ${p.inputs[li[0]]}    ${p.inputs[li[1]]}   ${p.section_id}`));
   h+=`<section class="blk"><h3>Lineage of this page</h3><p class="note">Enough to rebuild the same numbers, or to show a partner exactly which files and rules produced them.</p><div class="lineage">${esc(L.join('\n'))}</div></section>`;
   $('#dossier').innerHTML=h;
   document.querySelectorAll('.modes button').forEach(bt=>bt.onclick=()=>{mode=bt.dataset.m; document.querySelectorAll('.modes button').forEach(o=>o.setAttribute('aria-pressed',o===bt)); redrawMaps();});
@@ -259,15 +316,16 @@ function show(gene){
     $('#vp').oninput=e=>{vP=+e.target.value; gN=25; refreshVolcano();}; $('#vf').oninput=e=>{vF=+e.target.value; gN=25; refreshVolcano();};
     $('#gq').oninput=e=>{gQ=e.target.value; gN=25; renderGenes();}; $('#gmore').onclick=()=>{gN+=25; renderGenes();};
     refreshVolcano();}
+  const sp=$('#segplot'); if(sp){sp.onpointermove=segHover; sp.onpointerleave=()=>{$('#stip').hidden=true;};
+    $('#gq').oninput=e=>{gQ=e.target.value; gN=25; renderSegGenes();}; $('#gmore').onclick=()=>{gN+=25; renderSegGenes();};
+    document.querySelectorAll('.pick button').forEach(bt=>bt.onclick=()=>{sSort=bt.dataset.s; gN=25; document.querySelectorAll('.pick button').forEach(o=>o.setAttribute('aria-pressed',o===bt)); renderSegGenes();});
+    drawSeg(); renderSegGenes();}
   const cur=document.querySelector('.row[aria-current="true"]'), LS=$('#list'); if(cur&&LS.scrollHeight>LS.clientHeight) LS.scrollTop=Math.max(0,cur.offsetTop-LS.clientHeight/2);
 }
+const surfCell=i=>{const s=G.surface[i]; return s<0?'<span style="color:var(--muted)">no record</span>':`${s} of 5`;};
+const geneCell=i=>{const nm=esc(G.names[i]); return HAS.has(G.names[i])?`<a href="${href(nm)}">${nm}</a><span class="tag">dossier</span>`:nm;};
+
 /* patient-level test: a volcano with movable cut-off lines and a table of every gene */
-const VO=D.volcano||null, G=D.genes||null, VG={}, HAS=new Set(D.targets.map(t=>t.gene));
-let VS=null, VI=null, vP=1.301, vF=0, gQ='', gN=25, vDrag=false;
-if(VO&&G){VI=new Int32Array(G.names.length).fill(-1); VO.gi.forEach((gi,k)=>{VI[gi]=k;});
-  let xm=0, ym=0; for(let k=0;k<VO.lfc.length;k++){xm=Math.max(xm,Math.abs(VO.lfc[k])); ym=Math.max(ym,VO.nlp[k]);} VO.xm=Math.ceil(xm); VO.ym=Math.ceil(ym);
-  D.targets.forEach(t=>{const gi=G.names.indexOf(t.gene); if(gi>=0&&VI[gi]>=0) VG[t.gene]=VI[gi];});}
-const pf=p=>p>=0.001?p.toPrecision(2):p.toExponential(1);
 const passes=k=>VO.nlp[k]>=vP&&Math.abs(VO.lfc[k])>=vF;
 function drawVolcano(){
   const cv=$('#volcano'); if(!cv||!VO||!current) return;
@@ -307,13 +365,13 @@ function renderGenes(){
   const cls=i=>{const nm=G.names[i].toUpperCase(); return !q?0:nm===q?0:nm.startsWith(q)?1:2;}, key=i=>VI[i]<0?99:-VO.nlp[VI[i]];
   rows.sort((a,b)=>cls(a)-cls(b)||key(a)-key(b)||((G.r[last][a]??1e9)-(G.r[last][b]??1e9)));
   const rk=x=>x==null?'<span style="color:var(--muted)">not ranked</span>':'#'+fmt(x);
-  let h=`<thead><tr><th>Gene</th><th class="r">log2 fold change</th><th class="r">p</th><th class="r">Adjusted p</th>${B.map((b,i)=>`<th class="r">Rank, build ${i+1}</th>`).join('')}<th class="r">Variants in top ${TOP}</th></tr></thead><tbody>`;
-  rows.slice(0,gN).forEach(i=>{const k=VI[i], nm=esc(G.names[i]);
+  let h=`<thead><tr><th>Gene</th><th class="r">log2 fold change</th><th class="r">p</th><th class="r">Adjusted p</th>${B.map((b,i)=>`<th class="r">Rank, build ${i+1}</th>`).join('')}<th class="r">Surface, databases</th></tr></thead><tbody>`;
+  rows.slice(0,gN).forEach(i=>{const k=VI[i];
     const st=k<0?`<td class="r" colspan="3" style="color:var(--muted)">too low in the pooled counts to test</td>`:`<td class="r num">${VO.lfc[k]>=0?'+':'&minus;'}${Math.abs(VO.lfc[k]).toFixed(2)}</td><td class="r num">${pf(Math.pow(10,-VO.nlp[k]))}</td><td class="r num">${VO.adj[k].toFixed(2)}</td>`;
-    h+=`<tr><td class="mono">${HAS.has(G.names[i])?`<a href="#${nm}">${nm}</a><span class="tag">dossier</span>`:nm}</td>${st}${G.r.map(r=>`<td class="r num">${rk(r[i])}</td>`).join('')}<td class="r num">${G.n_top[i]} of 12</td></tr>`;});
+    h+=`<tr${G.names[i]===current.gene?' class="cur"':''}><td class="mono">${geneCell(i)}</td>${st}${G.r.map(r=>`<td class="r num">${rk(r[i])}</td>`).join('')}<td class="r num">${surfCell(i)}</td></tr>`;});
   if(!rows.length) h+=`<tr><td colspan="${5+B.length}" style="color:var(--muted)">${q?'No gene name contains that text.':'No gene clears the line. Move it down.'}</td></tr>`;
   tb.innerHTML=h+'</tbody>';
-  $('#gcount').textContent=q?`${fmt(rows.length)} of ${fmt(G.names.length)} ranked genes match`:`showing the ${fmt(rows.length)} genes that clear the line, smallest p first`;
+  $('#gcount').textContent=q?`${fmt(rows.length)} of ${fmt(G.names.length)} genes match`:`showing the ${fmt(rows.length)} genes that clear the line, smallest p first`;
   $('#gmore').hidden=rows.length<=gN;
 }
 function refreshVolcano(){drawVolcano(); volcanoReadout(); renderGenes();}
@@ -328,15 +386,58 @@ function volcanoPointer(e){
   tip.textContent=`${G.names[VO.gi[b]]}  log2FC ${VO.lfc[b]>=0?'+':''}${VO.lfc[b].toFixed(2)}  p ${pf(Math.pow(10,-VO.nlp[b]))}`;
   tip.hidden=false; tip.style.left=Math.min(mx+22,VS.W-230)+'px'; tip.style.top=Math.max(my-18,4)+'px';
 }
-addEventListener('resize',drawVolcano);
-/* checks + credit */
-D.checks.forEach(c=>{const k=c.pass===null?['data','limit']:c.pass?['good','pass']:['bad','fail'];
-  $('#checks').append(el('div','check',`<span class="chip ${k[0]}">${k[1]}</span><b>${esc(c.title)}</b>${esc(c.text)}`));});
-const eg=D.targets.find(t=>t.gene==='ERBB2');
-if(eg&&eg.primary.every(x=>x!=null)) $('#lead2').innerHTML=`The page opens on <a href="#ERBB2">ERBB2</a>: rank ${eg.primary.map(x=>'#'+x).join(', then ')} across the three builds. The line under the gene name shows these ranks, and the cards below it say why they moved.`;
-$('#credit').innerHTML=`Data: ${esc(D.meta.dataset)} Generated ${esc(D.meta.generated)}.`;
-const route=()=>show(decodeURIComponent(location.hash.slice(1))||'ERBB2');
-addEventListener('hashchange',()=>{route(); const d=$('#dossier'); if(d.getBoundingClientRect().top<0) d.scrollIntoView({block:'start'});}); route();
+
+/* two segmentations: rank against rank for every gene, and the table behind it */
+let SS=null;
+function drawSeg(){
+  const cv=$('#segplot'); if(!cv||!SC||!current) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1), W=cv.clientWidth||600, H=Math.round(Math.min(420,Math.max(280,W*0.55)));
+  cv.style.height=H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const a=SC.ranks[SC.segs[0]], z=SC.ranks[SC.segs[1]], n=SC.n_genes, m={l:62,r:18,t:16,b:46};
+  const X=v=>m.l+(v-1)/(n-1)*(W-m.l-m.r), Y=v=>m.t+(v-1)/(n-1)*(H-m.t-m.b); SS={X,Y,W,H};
+  g.font='12px "JetBrains Mono", ui-monospace, monospace'; g.lineWidth=1;
+  g.fillStyle='rgba(76,195,138,.10)'; g.fillRect(X(1),Y(1),X(SC.top_n)-X(1),Y(SC.top_n)-Y(1));
+  const step=n>200?50:n>60?20:10, ticks=[1]; for(let v=step;v<n-step*0.6;v+=step) ticks.push(v); ticks.push(n);
+  ticks.forEach(v=>{g.strokeStyle='#222b36'; g.beginPath(); g.moveTo(X(v),m.t); g.lineTo(X(v),H-m.b); g.stroke(); g.beginPath(); g.moveTo(m.l,Y(v)); g.lineTo(W-m.r,Y(v)); g.stroke();
+    g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText('#'+v,X(v),H-m.b+16); g.textAlign='right'; g.fillText('#'+v,m.l-8,Y(v)+4);});
+  g.strokeStyle='#59636f'; g.setLineDash([5,4]); g.beginPath(); g.moveTo(X(1),Y(1)); g.lineTo(X(n),Y(n)); g.stroke(); g.setLineDash([]);
+  g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText(`rank with ${segShort(SC.segs[0]).toLowerCase()} (best on the left)`,m.l+(W-m.l-m.r)/2,H-8);
+  g.save(); g.translate(14,m.t+(H-m.t-m.b)/2); g.rotate(-Math.PI/2); g.fillText(`rank with ${segShort(SC.segs[1]).toLowerCase()} (best on top)`,0,0); g.restore();
+  g.fillStyle='#9AA7B5'; g.textAlign='right'; g.fillText(`shaded corner: top ${SC.top_n} under both. On the dashed line: same rank under both.`,W-m.r-6,m.t+14);
+  for(let i=0;i<a.length;i++){if(a[i]==null||z[i]==null) continue; g.fillStyle=HAS.has(G.names[i])?'#C4CDD8':'rgba(154,167,181,.55)'; g.beginPath(); g.arc(X(a[i]),Y(z[i]),HAS.has(G.names[i])?3:2.2,0,6.2832); g.fill();}
+  const i=GI[current.gene]; if(i!=null&&a[i]!=null){const x=X(a[i]), y=Y(z[i]); g.fillStyle='#4CC38A'; g.strokeStyle='#0F1419'; g.lineWidth=2; g.beginPath(); g.arc(x,y,6.5,0,6.2832); g.fill(); g.stroke();
+    g.font='600 13px "JetBrains Mono", ui-monospace, monospace'; g.textAlign=x>W-140?'right':'left'; g.lineWidth=4; g.strokeStyle='#171D25'; g.strokeText(current.gene,x+(x>W-140?-12:12),y+(y<m.t+24?20:-11)); g.fillStyle='#4CC38A'; g.fillText(current.gene,x+(x>W-140?-12:12),y+(y<m.t+24?20:-11));}
+}
+function segHover(e){
+  if(!SS) return; const r=e.currentTarget.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, a=SC.ranks[SC.segs[0]], z=SC.ranks[SC.segs[1]];
+  let b=-1, bd=81; for(let i=0;i<a.length;i++){if(a[i]==null) continue; const dx=SS.X(a[i])-mx, dy=SS.Y(z[i])-my, d=dx*dx+dy*dy; if(d<bd){bd=d;b=i;}}
+  const tip=$('#stip'); if(b<0){tip.hidden=true;return;}
+  tip.textContent=`${G.names[b]}  #${a[b]} to #${z[b]}`; tip.hidden=false; tip.style.left=Math.min(mx+22,SS.W-200)+'px'; tip.style.top=Math.max(my-18,4)+'px';
+}
+function renderSegGenes(){
+  const tb=$('#stab'); if(!tb||!SC||!G) return; const q=gQ.trim().toUpperCase(), a=SC.ranks[SC.segs[0]], z=SC.ranks[SC.segs[1]]; let rows=[];
+  for(let i=0;i<G.names.length;i++) if(a[i]!=null&&(!q||G.names[i].toUpperCase().includes(q))) rows.push(i);
+  const cls=i=>{const nm=G.names[i].toUpperCase(); return !q?0:nm===q?0:nm.startsWith(q)?1:2;};
+  rows.sort((x,y)=>cls(x)-cls(y)||(sSort==='change'?Math.abs(z[y]-a[y])-Math.abs(z[x]-a[x]):Math.min(a[x],z[x])-Math.min(a[y],z[y]))||a[x]-a[y]);
+  let h=`<thead><tr><th>Gene</th><th class="r">Rank, ${esc(segShort(SC.segs[0])).toLowerCase()}</th><th class="r">Rank, ${esc(segShort(SC.segs[1])).toLowerCase()}</th><th class="r">Change</th><th class="r">Top ${SC.top_n} under</th><th class="r">Surface, databases</th></tr></thead><tbody>`;
+  rows.slice(0,gN).forEach(i=>{const d=z[i]-a[i], inA=a[i]<=SC.top_n, inZ=z[i]<=SC.top_n;
+    h+=`<tr${G.names[i]===current.gene?' class="cur"':''}><td class="mono">${geneCell(i)}</td><td class="r num">#${a[i]}</td><td class="r num">#${z[i]}</td><td class="r num">${d===0?'<span class="flat">0</span>':d<0?`<span class="up">&#9650;${-d}</span>`:`<span class="down">&#9660;${d}</span>`}</td><td class="r">${inA&&inZ?'both':inA?esc(segShort(SC.segs[0])).toLowerCase():inZ?esc(segShort(SC.segs[1])).toLowerCase():'<span style="color:var(--muted)">neither</span>'}</td><td class="r num">${surfCell(i)}</td></tr>`;});
+  if(!rows.length) h+=`<tr><td colspan="6" style="color:var(--muted)">No gene name contains that text.</td></tr>`;
+  tb.innerHTML=h+'</tbody>';
+  $('#gcount').textContent=q?`${fmt(rows.length)} of ${fmt(SC.n_genes)} genes match`:`${fmt(rows.length)} genes, build ${SC.build+1}`;
+  $('#gmore').hidden=rows.length<=gN;
+}
+addEventListener('resize',()=>{drawVolcano(); drawSeg();});
+
+/* routing: #GENE opens the spot cohort, #sc-GENE the single-cell cohort */
+function route(){
+  const h=decodeURIComponent(location.hash.slice(1)), sc=h.startsWith('sc-'), key=sc?'xenium':'visium';
+  if(!D||D.key!==key) load(key);
+  show(sc?h.slice(3):h);
+}
+addEventListener('hashchange',()=>{route(); const d=$('#dossier'); if(d.getBoundingClientRect().top<0) d.scrollIntoView({block:'start'});});
+route();
 })();
 </script>
 </body>

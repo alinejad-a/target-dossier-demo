@@ -1,294 +1,1139 @@
 {
- "B-0B6DAF5F": {
-  "inputs": [
-   {
-    "patient_id": "PT-3A6F75B6",
-    "section_id": "SE-57754692",
-    "matrix_sha": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
-    "annotation_sha": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246"
-   },
-   {
-    "patient_id": "PT-6DA875A1",
-    "section_id": "SE-4932E449",
-    "matrix_sha": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
-    "annotation_sha": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae"
-   },
-   {
-    "patient_id": "PT-78809C75",
-    "section_id": "SE-0DC76BEB",
-    "matrix_sha": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
-    "annotation_sha": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af"
-   },
-   {
-    "patient_id": "PT-BF1EED93",
-    "section_id": "SE-51CDD0A9",
-    "matrix_sha": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
-    "annotation_sha": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff"
-   }
-  ],
-  "method": {
+ "spot_cohort": [
+  {
+   "build_id": "B-67F0BD8F",
+   "created_at": "2026-12-23 15:43:43.710509",
    "config": "1.0",
-   "aggregate": "mean",
-   "params": {
-    "min_detect_frac": 0.05,
-    "min_compute_detect": 0.01,
-    "min_spots_per_group": 20,
-    "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
-    "pearson_theta": 100.0,
-    "top_n": 100
-   },
-   "effect_code": "effects-1",
-   "label_rules": {
-    "invasive_vs_nonmalignant": "d139e04f1793",
-    "malignant_vs_nonmalignant": "70b94856472d",
-    "invasive_vs_stroma": "7ff03238387c"
-   },
-   "norms": [
-    "logcp10k",
-    "pearson"
-   ],
-   "stats": [
-    "auc",
-    "meandiff"
-   ]
-  },
-  "cohort_sha": "0aa929bd0cd5",
-  "method_sha": "14057d7e2fb6",
-  "code_sha": "291a5e801ef5"
- },
- "B-9D641096": {
-  "inputs": [
-   {
-    "patient_id": "PT-3A6F75B6",
-    "section_id": "SE-57754692",
-    "matrix_sha": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
-    "annotation_sha": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246"
-   },
-   {
-    "patient_id": "PT-43F0E357",
-    "section_id": "SE-C30C8236",
-    "matrix_sha": "551c58fcf6af46d05726d27b2b64b67d6acb6f76c0428962db0e9c252a64fb15",
-    "features_sha": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
-    "barcodes_sha": "5fd106cab714af7cd06dc19026972310784abcc5b4ae773ce0c6bc8f8fbc02f0",
-    "annotation_sha": "47a36ffccead4e9e872b497d6da137ebf593e65d64733465eca0599d5cdeed7b"
-   },
-   {
-    "patient_id": "PT-6DA875A1",
-    "section_id": "SE-4932E449",
-    "matrix_sha": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
-    "annotation_sha": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae"
-   },
-   {
-    "patient_id": "PT-78809C75",
-    "section_id": "SE-0DC76BEB",
-    "matrix_sha": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
-    "annotation_sha": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af"
-   },
-   {
-    "patient_id": "PT-BF1EED93",
-    "section_id": "SE-51CDD0A9",
-    "matrix_sha": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
-    "annotation_sha": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff"
-   },
-   {
-    "patient_id": "PT-D59C12A1",
-    "section_id": "SE-7D3BD2F2",
-    "matrix_sha": "3b1fa8e91f81f7369e95e50e8c87207b22cdbf24739318a84ef6ce6257ce0ca9",
-    "features_sha": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
-    "barcodes_sha": "095597335f4464e63e3879e229089840b42fb398ca375e6db18afebe378602ed",
-    "annotation_sha": "b9b02fde7b7747c16cabf3c744455e6b8be1c9d9733cd848c1829d78b6df22ad"
+   "n_patients": 4,
+   "n_genes": 13740,
+   "computed": 24,
+   "reused": 0,
+   "secs": 30.3,
+   "code_sha": "16c8ea97dc89",
+   "note": "arrival 1: four patients",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-3A6F75B6",
+      "section_id": "SE-57754692",
+      "inputs": {
+       "annotation": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246",
+       "barcodes": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "92ed8e343611c6e41e1040daf9962a03cb0853dc0697682c5269216ab1c092f4",
+       "matrix": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
+       "positions": "9c25e3269b868bfca4800225b097ecbbb5b6270f68a72ad3ca4f81ca843b5aef",
+       "scalefactors": "3cb1a66ffddc6a023b977c725b0a3e8a82639fecd99bdd9e43881d5bc2de6b71"
+      }
+     },
+     {
+      "patient_id": "PT-6DA875A1",
+      "section_id": "SE-4932E449",
+      "inputs": {
+       "annotation": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae",
+       "barcodes": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "8bb762979ca863ae4e9f6ded64fa14473da7668cc3c382d794f2c47c86daa7cb",
+       "matrix": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
+       "positions": "e008ab738354fecce3e5be5a1ce68d4661aa22345a96b6ce72bcd6bd1ca4f3ea",
+       "scalefactors": "905a47a7e3a048547743e51aea468e1e1539dca949eb93d35f7849f88a74136a"
+      }
+     },
+     {
+      "patient_id": "PT-78809C75",
+      "section_id": "SE-0DC76BEB",
+      "inputs": {
+       "annotation": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af",
+       "barcodes": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "12320b431591cae64dd372bb2de06161a1ff43de00fa6e282e4a88a88649159d",
+       "matrix": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
+       "positions": "cead0750892bf78dde7ece202e3559bcd9dfbbdb2131defb7947eaf1cd000dcc",
+       "scalefactors": "0cfda8539351e6c6ff02ce4288b6be03bafb7a338eed663bdeda55c176ead1a3"
+      }
+     },
+     {
+      "patient_id": "PT-BF1EED93",
+      "section_id": "SE-51CDD0A9",
+      "inputs": {
+       "annotation": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff",
+       "barcodes": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "f141224a1fd5ff06e1a051898e5e9603b2d8e1472a81524d60d4c54d9656bfa9",
+       "matrix": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
+       "positions": "7d32134c4fc40040b1d093e8aa0196d15bff7ab8209e01804f858de7847512e3",
+       "scalefactors": "e29ff3575af8681b26e60bb96bbc5226b494bc58bcb0729479d90472362d08ab"
+      }
+     }
+    ],
+    "method": {
+     "profile": "visium",
+     "config": "1.0",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "spot",
+     "top_n": 100,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.05,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "spot"
+     ],
+     "label_rules": {
+      "invasive_vs_nonmalignant": "b6e5bccaf40c",
+      "malignant_vs_nonmalignant": "74a6fd91ed35",
+      "invasive_vs_stroma": "5e7fe1de9a6b"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "invasive_vs_nonmalignant",
+      "stat": "auc",
+      "seg": "spot"
+     },
+     "exclude_genes": []
+    },
+    "cohort_sha": "e591878887e5",
+    "method_sha": "2a377a8c33f8",
+    "code_sha": "16c8ea97dc89"
    }
-  ],
-  "method": {
+  },
+  {
+   "build_id": "B-1813AD3C",
+   "created_at": "2026-12-23 15:44:23.383425",
    "config": "1.0",
-   "aggregate": "mean",
-   "params": {
-    "min_detect_frac": 0.05,
-    "min_compute_detect": 0.01,
-    "min_spots_per_group": 20,
-    "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
-    "pearson_theta": 100.0,
-    "top_n": 100
-   },
-   "effect_code": "effects-1",
-   "label_rules": {
-    "invasive_vs_nonmalignant": "d139e04f1793",
-    "malignant_vs_nonmalignant": "70b94856472d",
-    "invasive_vs_stroma": "7ff03238387c"
-   },
-   "norms": [
-    "logcp10k",
-    "pearson"
-   ],
-   "stats": [
-    "auc",
-    "meandiff"
-   ]
-  },
-  "cohort_sha": "2a3f5c569679",
-  "method_sha": "14057d7e2fb6",
-  "code_sha": "291a5e801ef5"
- },
- "B-A2943B31": {
-  "inputs": [
-   {
-    "patient_id": "PT-3A6F75B6",
-    "section_id": "SE-57754692",
-    "matrix_sha": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
-    "annotation_sha": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246"
-   },
-   {
-    "patient_id": "PT-43F0E357",
-    "section_id": "SE-C30C8236",
-    "matrix_sha": "551c58fcf6af46d05726d27b2b64b67d6acb6f76c0428962db0e9c252a64fb15",
-    "features_sha": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
-    "barcodes_sha": "5fd106cab714af7cd06dc19026972310784abcc5b4ae773ce0c6bc8f8fbc02f0",
-    "annotation_sha": "47a36ffccead4e9e872b497d6da137ebf593e65d64733465eca0599d5cdeed7b"
-   },
-   {
-    "patient_id": "PT-6DA875A1",
-    "section_id": "SE-4932E449",
-    "matrix_sha": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
-    "annotation_sha": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae"
-   },
-   {
-    "patient_id": "PT-78809C75",
-    "section_id": "SE-0DC76BEB",
-    "matrix_sha": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
-    "annotation_sha": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af"
-   },
-   {
-    "patient_id": "PT-BF1EED93",
-    "section_id": "SE-51CDD0A9",
-    "matrix_sha": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
-    "annotation_sha": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff"
-   },
-   {
-    "patient_id": "PT-D59C12A1",
-    "section_id": "SE-7D3BD2F2",
-    "matrix_sha": "3b1fa8e91f81f7369e95e50e8c87207b22cdbf24739318a84ef6ce6257ce0ca9",
-    "features_sha": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
-    "barcodes_sha": "095597335f4464e63e3879e229089840b42fb398ca375e6db18afebe378602ed",
-    "annotation_sha": "b9b02fde7b7747c16cabf3c744455e6b8be1c9d9733cd848c1829d78b6df22ad"
+   "n_patients": 6,
+   "n_genes": 13866,
+   "computed": 12,
+   "reused": 24,
+   "secs": 35.2,
+   "code_sha": "16c8ea97dc89",
+   "note": "arrival 2: six patients",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-3A6F75B6",
+      "section_id": "SE-57754692",
+      "inputs": {
+       "annotation": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246",
+       "barcodes": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "92ed8e343611c6e41e1040daf9962a03cb0853dc0697682c5269216ab1c092f4",
+       "matrix": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
+       "positions": "9c25e3269b868bfca4800225b097ecbbb5b6270f68a72ad3ca4f81ca843b5aef",
+       "scalefactors": "3cb1a66ffddc6a023b977c725b0a3e8a82639fecd99bdd9e43881d5bc2de6b71"
+      }
+     },
+     {
+      "patient_id": "PT-43F0E357",
+      "section_id": "SE-C30C8236",
+      "inputs": {
+       "annotation": "47a36ffccead4e9e872b497d6da137ebf593e65d64733465eca0599d5cdeed7b",
+       "barcodes": "5fd106cab714af7cd06dc19026972310784abcc5b4ae773ce0c6bc8f8fbc02f0",
+       "features": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
+       "image": "f0d8a45651a2062bc4ae8599160f71e2d17104f036ee3e3bb2a282a52fda2936",
+       "matrix": "551c58fcf6af46d05726d27b2b64b67d6acb6f76c0428962db0e9c252a64fb15",
+       "positions": "041e1736f7114d39be219b626097c4e32b37ed3bcf2a5402604e2e30c2cf6823",
+       "scalefactors": "5f98ac7d92278e2b432e431f0b8819a09657943b40ae68a9dd1c6a6348b6d110"
+      }
+     },
+     {
+      "patient_id": "PT-6DA875A1",
+      "section_id": "SE-4932E449",
+      "inputs": {
+       "annotation": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae",
+       "barcodes": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "8bb762979ca863ae4e9f6ded64fa14473da7668cc3c382d794f2c47c86daa7cb",
+       "matrix": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
+       "positions": "e008ab738354fecce3e5be5a1ce68d4661aa22345a96b6ce72bcd6bd1ca4f3ea",
+       "scalefactors": "905a47a7e3a048547743e51aea468e1e1539dca949eb93d35f7849f88a74136a"
+      }
+     },
+     {
+      "patient_id": "PT-78809C75",
+      "section_id": "SE-0DC76BEB",
+      "inputs": {
+       "annotation": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af",
+       "barcodes": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "12320b431591cae64dd372bb2de06161a1ff43de00fa6e282e4a88a88649159d",
+       "matrix": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
+       "positions": "cead0750892bf78dde7ece202e3559bcd9dfbbdb2131defb7947eaf1cd000dcc",
+       "scalefactors": "0cfda8539351e6c6ff02ce4288b6be03bafb7a338eed663bdeda55c176ead1a3"
+      }
+     },
+     {
+      "patient_id": "PT-BF1EED93",
+      "section_id": "SE-51CDD0A9",
+      "inputs": {
+       "annotation": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff",
+       "barcodes": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "f141224a1fd5ff06e1a051898e5e9603b2d8e1472a81524d60d4c54d9656bfa9",
+       "matrix": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
+       "positions": "7d32134c4fc40040b1d093e8aa0196d15bff7ab8209e01804f858de7847512e3",
+       "scalefactors": "e29ff3575af8681b26e60bb96bbc5226b494bc58bcb0729479d90472362d08ab"
+      }
+     },
+     {
+      "patient_id": "PT-D59C12A1",
+      "section_id": "SE-7D3BD2F2",
+      "inputs": {
+       "annotation": "b9b02fde7b7747c16cabf3c744455e6b8be1c9d9733cd848c1829d78b6df22ad",
+       "barcodes": "095597335f4464e63e3879e229089840b42fb398ca375e6db18afebe378602ed",
+       "features": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
+       "image": "e2510e3b92756abc5a125ccd3eb73051085ec99085a279407dc8716cecd99c50",
+       "matrix": "3b1fa8e91f81f7369e95e50e8c87207b22cdbf24739318a84ef6ce6257ce0ca9",
+       "positions": "82588e031ada452f8bb7fb989278697de18791901ec34b0bdd260f506913aab0",
+       "scalefactors": "f525ca95d2274fe93c02b6dc5b25d14102744eab0ea4d823c667fcef4300bab2"
+      }
+     }
+    ],
+    "method": {
+     "profile": "visium",
+     "config": "1.0",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "spot",
+     "top_n": 100,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.05,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "spot"
+     ],
+     "label_rules": {
+      "invasive_vs_nonmalignant": "b6e5bccaf40c",
+      "malignant_vs_nonmalignant": "74a6fd91ed35",
+      "invasive_vs_stroma": "5e7fe1de9a6b"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "invasive_vs_nonmalignant",
+      "stat": "auc",
+      "seg": "spot"
+     },
+     "exclude_genes": []
+    },
+    "cohort_sha": "4ed3f3b2b542",
+    "method_sha": "2a377a8c33f8",
+    "code_sha": "16c8ea97dc89"
    }
-  ],
-  "method": {
-   "config": "1.1",
-   "aggregate": "median",
-   "params": {
-    "min_detect_frac": 0.05,
-    "min_compute_detect": 0.01,
-    "min_spots_per_group": 20,
-    "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
-    "pearson_theta": 100.0,
-    "top_n": 100
-   },
-   "effect_code": "effects-1",
-   "label_rules": {
-    "invasive_vs_nonmalignant": "d139e04f1793",
-    "malignant_vs_nonmalignant": "70b94856472d",
-    "invasive_vs_stroma": "7ff03238387c"
-   },
-   "norms": [
-    "logcp10k",
-    "pearson"
-   ],
-   "stats": [
-    "auc",
-    "meandiff"
-   ]
   },
-  "cohort_sha": "2a3f5c569679",
-  "method_sha": "cd08cb80c111",
-  "code_sha": "291a5e801ef5"
- },
- "B-BBB47F66": {
-  "inputs": [
-   {
-    "patient_id": "PT-3A6F75B6",
-    "section_id": "SE-57754692",
-    "matrix_sha": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
-    "annotation_sha": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246"
-   },
-   {
-    "patient_id": "PT-6DA875A1",
-    "section_id": "SE-4932E449",
-    "matrix_sha": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
-    "annotation_sha": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae"
-   },
-   {
-    "patient_id": "PT-78809C75",
-    "section_id": "SE-0DC76BEB",
-    "matrix_sha": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
-    "annotation_sha": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af"
-   },
-   {
-    "patient_id": "PT-BF1EED93",
-    "section_id": "SE-51CDD0A9",
-    "matrix_sha": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
-    "features_sha": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
-    "barcodes_sha": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
-    "annotation_sha": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff"
+  {
+   "build_id": "B-257CD40A",
+   "created_at": "2026-12-23 15:44:24.013061",
+   "config": "1.1",
+   "n_patients": 6,
+   "n_genes": 13866,
+   "computed": 0,
+   "reused": 36,
+   "secs": 0.6,
+   "code_sha": "16c8ea97dc89",
+   "note": "method release 1.1: median across patients",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-3A6F75B6",
+      "section_id": "SE-57754692",
+      "inputs": {
+       "annotation": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246",
+       "barcodes": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "92ed8e343611c6e41e1040daf9962a03cb0853dc0697682c5269216ab1c092f4",
+       "matrix": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
+       "positions": "9c25e3269b868bfca4800225b097ecbbb5b6270f68a72ad3ca4f81ca843b5aef",
+       "scalefactors": "3cb1a66ffddc6a023b977c725b0a3e8a82639fecd99bdd9e43881d5bc2de6b71"
+      }
+     },
+     {
+      "patient_id": "PT-43F0E357",
+      "section_id": "SE-C30C8236",
+      "inputs": {
+       "annotation": "47a36ffccead4e9e872b497d6da137ebf593e65d64733465eca0599d5cdeed7b",
+       "barcodes": "5fd106cab714af7cd06dc19026972310784abcc5b4ae773ce0c6bc8f8fbc02f0",
+       "features": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
+       "image": "f0d8a45651a2062bc4ae8599160f71e2d17104f036ee3e3bb2a282a52fda2936",
+       "matrix": "551c58fcf6af46d05726d27b2b64b67d6acb6f76c0428962db0e9c252a64fb15",
+       "positions": "041e1736f7114d39be219b626097c4e32b37ed3bcf2a5402604e2e30c2cf6823",
+       "scalefactors": "5f98ac7d92278e2b432e431f0b8819a09657943b40ae68a9dd1c6a6348b6d110"
+      }
+     },
+     {
+      "patient_id": "PT-6DA875A1",
+      "section_id": "SE-4932E449",
+      "inputs": {
+       "annotation": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae",
+       "barcodes": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "8bb762979ca863ae4e9f6ded64fa14473da7668cc3c382d794f2c47c86daa7cb",
+       "matrix": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
+       "positions": "e008ab738354fecce3e5be5a1ce68d4661aa22345a96b6ce72bcd6bd1ca4f3ea",
+       "scalefactors": "905a47a7e3a048547743e51aea468e1e1539dca949eb93d35f7849f88a74136a"
+      }
+     },
+     {
+      "patient_id": "PT-78809C75",
+      "section_id": "SE-0DC76BEB",
+      "inputs": {
+       "annotation": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af",
+       "barcodes": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "12320b431591cae64dd372bb2de06161a1ff43de00fa6e282e4a88a88649159d",
+       "matrix": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
+       "positions": "cead0750892bf78dde7ece202e3559bcd9dfbbdb2131defb7947eaf1cd000dcc",
+       "scalefactors": "0cfda8539351e6c6ff02ce4288b6be03bafb7a338eed663bdeda55c176ead1a3"
+      }
+     },
+     {
+      "patient_id": "PT-BF1EED93",
+      "section_id": "SE-51CDD0A9",
+      "inputs": {
+       "annotation": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff",
+       "barcodes": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "f141224a1fd5ff06e1a051898e5e9603b2d8e1472a81524d60d4c54d9656bfa9",
+       "matrix": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
+       "positions": "7d32134c4fc40040b1d093e8aa0196d15bff7ab8209e01804f858de7847512e3",
+       "scalefactors": "e29ff3575af8681b26e60bb96bbc5226b494bc58bcb0729479d90472362d08ab"
+      }
+     },
+     {
+      "patient_id": "PT-D59C12A1",
+      "section_id": "SE-7D3BD2F2",
+      "inputs": {
+       "annotation": "b9b02fde7b7747c16cabf3c744455e6b8be1c9d9733cd848c1829d78b6df22ad",
+       "barcodes": "095597335f4464e63e3879e229089840b42fb398ca375e6db18afebe378602ed",
+       "features": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
+       "image": "e2510e3b92756abc5a125ccd3eb73051085ec99085a279407dc8716cecd99c50",
+       "matrix": "3b1fa8e91f81f7369e95e50e8c87207b22cdbf24739318a84ef6ce6257ce0ca9",
+       "positions": "82588e031ada452f8bb7fb989278697de18791901ec34b0bdd260f506913aab0",
+       "scalefactors": "f525ca95d2274fe93c02b6dc5b25d14102744eab0ea4d823c667fcef4300bab2"
+      }
+     }
+    ],
+    "method": {
+     "profile": "visium",
+     "config": "1.1",
+     "aggregate": "median",
+     "universe": "all",
+     "primary_seg": "spot",
+     "top_n": 100,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.05,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "spot"
+     ],
+     "label_rules": {
+      "invasive_vs_nonmalignant": "b6e5bccaf40c",
+      "malignant_vs_nonmalignant": "74a6fd91ed35",
+      "invasive_vs_stroma": "5e7fe1de9a6b"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "invasive_vs_nonmalignant",
+      "stat": "auc",
+      "seg": "spot"
+     },
+     "exclude_genes": []
+    },
+    "cohort_sha": "4ed3f3b2b542",
+    "method_sha": "f47447bb134c",
+    "code_sha": "16c8ea97dc89"
    }
-  ],
-  "method": {
-   "config": "1.1",
-   "aggregate": "median",
-   "params": {
-    "min_detect_frac": 0.05,
-    "min_compute_detect": 0.01,
-    "min_spots_per_group": 20,
-    "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
-    "pearson_theta": 100.0,
-    "top_n": 100
-   },
-   "effect_code": "effects-1",
-   "label_rules": {
-    "invasive_vs_nonmalignant": "d139e04f1793",
-    "malignant_vs_nonmalignant": "70b94856472d",
-    "invasive_vs_stroma": "7ff03238387c"
-   },
-   "norms": [
-    "logcp10k",
-    "pearson"
-   ],
-   "stats": [
-    "auc",
-    "meandiff"
-   ]
   },
-  "cohort_sha": "0aa929bd0cd5",
-  "method_sha": "cd08cb80c111",
-  "code_sha": "291a5e801ef5"
- }
+  {
+   "build_id": "B-F63F794F",
+   "created_at": "2026-12-23 15:44:24.465197",
+   "config": "1.2",
+   "n_patients": 6,
+   "n_genes": 1013,
+   "computed": 0,
+   "reused": 36,
+   "secs": 0.4,
+   "code_sha": "16c8ea97dc89",
+   "note": "method release 1.2: surface proteins only",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-3A6F75B6",
+      "section_id": "SE-57754692",
+      "inputs": {
+       "annotation": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246",
+       "barcodes": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "92ed8e343611c6e41e1040daf9962a03cb0853dc0697682c5269216ab1c092f4",
+       "matrix": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
+       "positions": "9c25e3269b868bfca4800225b097ecbbb5b6270f68a72ad3ca4f81ca843b5aef",
+       "scalefactors": "3cb1a66ffddc6a023b977c725b0a3e8a82639fecd99bdd9e43881d5bc2de6b71"
+      }
+     },
+     {
+      "patient_id": "PT-43F0E357",
+      "section_id": "SE-C30C8236",
+      "inputs": {
+       "annotation": "47a36ffccead4e9e872b497d6da137ebf593e65d64733465eca0599d5cdeed7b",
+       "barcodes": "5fd106cab714af7cd06dc19026972310784abcc5b4ae773ce0c6bc8f8fbc02f0",
+       "features": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
+       "image": "f0d8a45651a2062bc4ae8599160f71e2d17104f036ee3e3bb2a282a52fda2936",
+       "matrix": "551c58fcf6af46d05726d27b2b64b67d6acb6f76c0428962db0e9c252a64fb15",
+       "positions": "041e1736f7114d39be219b626097c4e32b37ed3bcf2a5402604e2e30c2cf6823",
+       "scalefactors": "5f98ac7d92278e2b432e431f0b8819a09657943b40ae68a9dd1c6a6348b6d110"
+      }
+     },
+     {
+      "patient_id": "PT-6DA875A1",
+      "section_id": "SE-4932E449",
+      "inputs": {
+       "annotation": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae",
+       "barcodes": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "8bb762979ca863ae4e9f6ded64fa14473da7668cc3c382d794f2c47c86daa7cb",
+       "matrix": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
+       "positions": "e008ab738354fecce3e5be5a1ce68d4661aa22345a96b6ce72bcd6bd1ca4f3ea",
+       "scalefactors": "905a47a7e3a048547743e51aea468e1e1539dca949eb93d35f7849f88a74136a"
+      }
+     },
+     {
+      "patient_id": "PT-78809C75",
+      "section_id": "SE-0DC76BEB",
+      "inputs": {
+       "annotation": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af",
+       "barcodes": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "12320b431591cae64dd372bb2de06161a1ff43de00fa6e282e4a88a88649159d",
+       "matrix": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
+       "positions": "cead0750892bf78dde7ece202e3559bcd9dfbbdb2131defb7947eaf1cd000dcc",
+       "scalefactors": "0cfda8539351e6c6ff02ce4288b6be03bafb7a338eed663bdeda55c176ead1a3"
+      }
+     },
+     {
+      "patient_id": "PT-BF1EED93",
+      "section_id": "SE-51CDD0A9",
+      "inputs": {
+       "annotation": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff",
+       "barcodes": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "f141224a1fd5ff06e1a051898e5e9603b2d8e1472a81524d60d4c54d9656bfa9",
+       "matrix": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
+       "positions": "7d32134c4fc40040b1d093e8aa0196d15bff7ab8209e01804f858de7847512e3",
+       "scalefactors": "e29ff3575af8681b26e60bb96bbc5226b494bc58bcb0729479d90472362d08ab"
+      }
+     },
+     {
+      "patient_id": "PT-D59C12A1",
+      "section_id": "SE-7D3BD2F2",
+      "inputs": {
+       "annotation": "b9b02fde7b7747c16cabf3c744455e6b8be1c9d9733cd848c1829d78b6df22ad",
+       "barcodes": "095597335f4464e63e3879e229089840b42fb398ca375e6db18afebe378602ed",
+       "features": "995f7939b4c9705b73027e29803a5e7c9f4b73ee80a9c418f87875454440549f",
+       "image": "e2510e3b92756abc5a125ccd3eb73051085ec99085a279407dc8716cecd99c50",
+       "matrix": "3b1fa8e91f81f7369e95e50e8c87207b22cdbf24739318a84ef6ce6257ce0ca9",
+       "positions": "82588e031ada452f8bb7fb989278697de18791901ec34b0bdd260f506913aab0",
+       "scalefactors": "f525ca95d2274fe93c02b6dc5b25d14102744eab0ea4d823c667fcef4300bab2"
+      }
+     }
+    ],
+    "method": {
+     "profile": "visium",
+     "config": "1.2",
+     "aggregate": "median",
+     "universe": "surface",
+     "primary_seg": "spot",
+     "top_n": 25,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.05,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "spot"
+     ],
+     "label_rules": {
+      "invasive_vs_nonmalignant": "b6e5bccaf40c",
+      "malignant_vs_nonmalignant": "74a6fd91ed35",
+      "invasive_vs_stroma": "5e7fe1de9a6b"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "invasive_vs_nonmalignant",
+      "stat": "auc",
+      "seg": "spot"
+     },
+     "exclude_genes": [],
+     "surface_list_sha": "36507226f963"
+    },
+    "cohort_sha": "4ed3f3b2b542",
+    "method_sha": "5365d7fc3f7d",
+    "code_sha": "16c8ea97dc89"
+   }
+  },
+  {
+   "build_id": "B-E1B2CBAB",
+   "created_at": "2026-12-23 15:44:37.897204",
+   "config": "1.1",
+   "n_patients": 4,
+   "n_genes": 13740,
+   "computed": 0,
+   "reused": 24,
+   "secs": 0.5,
+   "code_sha": "16c8ea97dc89",
+   "note": "counterfactual: data of B-67F0BD8F, method of B-257CD40A",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-3A6F75B6",
+      "section_id": "SE-57754692",
+      "inputs": {
+       "annotation": "7c002213c4261019ecae8b4c99065fc4085f5cc289dba1f54c8d2d5fcc46a246",
+       "barcodes": "610ab98315767c012faf16341261c4a9f5e8cca22c8a62311d0591ecb1d2feca",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "92ed8e343611c6e41e1040daf9962a03cb0853dc0697682c5269216ab1c092f4",
+       "matrix": "02df8aa223663419dbee285c1478eab151a8b01f0fc620e749ace0fdc661630f",
+       "positions": "9c25e3269b868bfca4800225b097ecbbb5b6270f68a72ad3ca4f81ca843b5aef",
+       "scalefactors": "3cb1a66ffddc6a023b977c725b0a3e8a82639fecd99bdd9e43881d5bc2de6b71"
+      }
+     },
+     {
+      "patient_id": "PT-6DA875A1",
+      "section_id": "SE-4932E449",
+      "inputs": {
+       "annotation": "dee22664463eedad0884793d8db0c7e926d2d20a33354679d1ddaa32c78173ae",
+       "barcodes": "0a8127a5840589ff55c152cf0a21caff35a76aec3e324cb0842c490c87eba619",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "8bb762979ca863ae4e9f6ded64fa14473da7668cc3c382d794f2c47c86daa7cb",
+       "matrix": "7ffcc5d132ca205c47d3b2cd4c75d7f93f4e188dd056a08a4ed60af227c83609",
+       "positions": "e008ab738354fecce3e5be5a1ce68d4661aa22345a96b6ce72bcd6bd1ca4f3ea",
+       "scalefactors": "905a47a7e3a048547743e51aea468e1e1539dca949eb93d35f7849f88a74136a"
+      }
+     },
+     {
+      "patient_id": "PT-78809C75",
+      "section_id": "SE-0DC76BEB",
+      "inputs": {
+       "annotation": "e4f6d435845d1000428755425a997a87e3a419433c2a232b32500347a5c650af",
+       "barcodes": "4355cfc996e3b53ef15c45562a0756edcd73215338eda0bc3f0df85a8d4b2be3",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "12320b431591cae64dd372bb2de06161a1ff43de00fa6e282e4a88a88649159d",
+       "matrix": "2d409c81d1ac0b7be727095391149d2694fb6c5a3af285eac77d4fd34a89d155",
+       "positions": "cead0750892bf78dde7ece202e3559bcd9dfbbdb2131defb7947eaf1cd000dcc",
+       "scalefactors": "0cfda8539351e6c6ff02ce4288b6be03bafb7a338eed663bdeda55c176ead1a3"
+      }
+     },
+     {
+      "patient_id": "PT-BF1EED93",
+      "section_id": "SE-51CDD0A9",
+      "inputs": {
+       "annotation": "5ab11f448ea24776dc77d1249ba2cca2a7df2c1f66d37169a1135968958014ff",
+       "barcodes": "1a34dde90c3cc7e71d3304cebaa2229b93158916448b9e85c64bb37a344fd896",
+       "features": "c1f3374aacf0476b4ef2979dd355b13bd3bd3bd5afae5f14e13fcdabf0a1eb4b",
+       "image": "f141224a1fd5ff06e1a051898e5e9603b2d8e1472a81524d60d4c54d9656bfa9",
+       "matrix": "4ade0dfa655de502c4330d91072ca7733ede29c14ed03222ac91fdccbb69f5a8",
+       "positions": "7d32134c4fc40040b1d093e8aa0196d15bff7ab8209e01804f858de7847512e3",
+       "scalefactors": "e29ff3575af8681b26e60bb96bbc5226b494bc58bcb0729479d90472362d08ab"
+      }
+     }
+    ],
+    "method": {
+     "profile": "visium",
+     "config": "1.1",
+     "aggregate": "median",
+     "universe": "all",
+     "primary_seg": "spot",
+     "top_n": 100,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.05,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "spot"
+     ],
+     "label_rules": {
+      "invasive_vs_nonmalignant": "b6e5bccaf40c",
+      "malignant_vs_nonmalignant": "74a6fd91ed35",
+      "invasive_vs_stroma": "5e7fe1de9a6b"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "invasive_vs_nonmalignant",
+      "stat": "auc",
+      "seg": "spot"
+     },
+     "exclude_genes": []
+    },
+    "cohort_sha": "e591878887e5",
+    "method_sha": "f47447bb134c",
+    "code_sha": "16c8ea97dc89"
+   }
+  }
+ ],
+ "single_cell_cohort": [
+  {
+   "build_id": "B-8CDAA4D7",
+   "created_at": "2026-12-23 15:45:33.645916",
+   "config": "1.0",
+   "n_patients": 1,
+   "n_genes": 263,
+   "computed": 8,
+   "reused": 0,
+   "secs": 16.2,
+   "code_sha": "16c8ea97dc89",
+   "note": "arrival 1: one patient, cell segmentation",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0C2D00E0",
+      "section_id": "SE-047B01B7",
+      "inputs": {
+       "barcodes": "c41f43808d70e07f428b51a443b1ccac9719c7e03b0b11ae0d5a4fc09fd22290",
+       "cells": "8fc6f2b4c000c42ca97a1bb904a8d7608b33fa69ff86b1be0291016acbc2649c",
+       "features": "7eec84f60f3c9596e729d998b951c4ba5b5094fe3147e6b694945e1200da1602",
+       "matrix": "54af7e3e8b9e7e0cdc0a3d76a8c41ee224d8e0b4134b64910086ef60098e7a30",
+       "transcripts": "e0f1255086174758082592bbac5062f3c86f3986dc4634f2572977bdee615914"
+      }
+     }
+    ],
+    "method": {
+     "profile": "xenium",
+     "config": "1.0",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "cell",
+     "top_n": 20,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "cell"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ]
+    },
+    "cohort_sha": "af6bdf0ad315",
+    "method_sha": "f39497adb9cd",
+    "code_sha": "16c8ea97dc89"
+   }
+  },
+  {
+   "build_id": "B-D294019A",
+   "created_at": "2026-12-23 15:46:06.998293",
+   "config": "1.0",
+   "n_patients": 2,
+   "n_genes": 253,
+   "computed": 8,
+   "reused": 8,
+   "secs": 12.6,
+   "code_sha": "16c8ea97dc89",
+   "note": "arrival 2: two patients",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0C2D00E0",
+      "section_id": "SE-047B01B7",
+      "inputs": {
+       "barcodes": "c41f43808d70e07f428b51a443b1ccac9719c7e03b0b11ae0d5a4fc09fd22290",
+       "cells": "8fc6f2b4c000c42ca97a1bb904a8d7608b33fa69ff86b1be0291016acbc2649c",
+       "features": "7eec84f60f3c9596e729d998b951c4ba5b5094fe3147e6b694945e1200da1602",
+       "matrix": "54af7e3e8b9e7e0cdc0a3d76a8c41ee224d8e0b4134b64910086ef60098e7a30",
+       "transcripts": "e0f1255086174758082592bbac5062f3c86f3986dc4634f2572977bdee615914"
+      }
+     },
+     {
+      "patient_id": "PT-C123518C",
+      "section_id": "SE-DACE911D",
+      "inputs": {
+       "barcodes": "d6ed284098dc1e904531e9da8c474599c5688f8909c3e15b896c2c2c0828ea6e",
+       "cells": "d596d5231c1a2ece4df3bb9ebb941de841ada6779e4a4ca384c601e2a62a5d4c",
+       "features": "1316d4dca15336e840660f67e5a6b2dd500da017c9f858bf6bb61f4a8697e452",
+       "matrix": "debd6f2820b8d37d53dc71da474e4beeefac4f61de463213e880e11177aa39d7",
+       "transcripts": "734a4e24f065275aa6a91e855dc4f5ef36f74ffade7a15de23a41c4e62c2e73f"
+      }
+     }
+    ],
+    "method": {
+     "profile": "xenium",
+     "config": "1.0",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "cell",
+     "top_n": 20,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "cell"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ]
+    },
+    "cohort_sha": "168620fe81ee",
+    "method_sha": "f39497adb9cd",
+    "code_sha": "16c8ea97dc89"
+   }
+  },
+  {
+   "build_id": "B-38D2F37F",
+   "created_at": "2026-12-23 15:46:07.086210",
+   "config": "1.1",
+   "n_patients": 2,
+   "n_genes": 253,
+   "computed": 0,
+   "reused": 16,
+   "secs": 0.1,
+   "code_sha": "16c8ea97dc89",
+   "note": "method release 1.1: nucleus-only counts",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0C2D00E0",
+      "section_id": "SE-047B01B7",
+      "inputs": {
+       "barcodes": "c41f43808d70e07f428b51a443b1ccac9719c7e03b0b11ae0d5a4fc09fd22290",
+       "cells": "8fc6f2b4c000c42ca97a1bb904a8d7608b33fa69ff86b1be0291016acbc2649c",
+       "features": "7eec84f60f3c9596e729d998b951c4ba5b5094fe3147e6b694945e1200da1602",
+       "matrix": "54af7e3e8b9e7e0cdc0a3d76a8c41ee224d8e0b4134b64910086ef60098e7a30",
+       "transcripts": "e0f1255086174758082592bbac5062f3c86f3986dc4634f2572977bdee615914"
+      }
+     },
+     {
+      "patient_id": "PT-C123518C",
+      "section_id": "SE-DACE911D",
+      "inputs": {
+       "barcodes": "d6ed284098dc1e904531e9da8c474599c5688f8909c3e15b896c2c2c0828ea6e",
+       "cells": "d596d5231c1a2ece4df3bb9ebb941de841ada6779e4a4ca384c601e2a62a5d4c",
+       "features": "1316d4dca15336e840660f67e5a6b2dd500da017c9f858bf6bb61f4a8697e452",
+       "matrix": "debd6f2820b8d37d53dc71da474e4beeefac4f61de463213e880e11177aa39d7",
+       "transcripts": "734a4e24f065275aa6a91e855dc4f5ef36f74ffade7a15de23a41c4e62c2e73f"
+      }
+     }
+    ],
+    "method": {
+     "profile": "xenium",
+     "config": "1.1",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "nucleus",
+     "top_n": 20,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "nucleus"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ]
+    },
+    "cohort_sha": "168620fe81ee",
+    "method_sha": "62ed68b6e51e",
+    "code_sha": "16c8ea97dc89"
+   }
+  },
+  {
+   "build_id": "B-0786A721",
+   "created_at": "2026-12-23 15:46:07.217260",
+   "config": "1.2",
+   "n_patients": 2,
+   "n_genes": 62,
+   "computed": 0,
+   "reused": 16,
+   "secs": 0.1,
+   "code_sha": "16c8ea97dc89",
+   "note": "method release 1.2: surface proteins only",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0C2D00E0",
+      "section_id": "SE-047B01B7",
+      "inputs": {
+       "barcodes": "c41f43808d70e07f428b51a443b1ccac9719c7e03b0b11ae0d5a4fc09fd22290",
+       "cells": "8fc6f2b4c000c42ca97a1bb904a8d7608b33fa69ff86b1be0291016acbc2649c",
+       "features": "7eec84f60f3c9596e729d998b951c4ba5b5094fe3147e6b694945e1200da1602",
+       "matrix": "54af7e3e8b9e7e0cdc0a3d76a8c41ee224d8e0b4134b64910086ef60098e7a30",
+       "transcripts": "e0f1255086174758082592bbac5062f3c86f3986dc4634f2572977bdee615914"
+      }
+     },
+     {
+      "patient_id": "PT-C123518C",
+      "section_id": "SE-DACE911D",
+      "inputs": {
+       "barcodes": "d6ed284098dc1e904531e9da8c474599c5688f8909c3e15b896c2c2c0828ea6e",
+       "cells": "d596d5231c1a2ece4df3bb9ebb941de841ada6779e4a4ca384c601e2a62a5d4c",
+       "features": "1316d4dca15336e840660f67e5a6b2dd500da017c9f858bf6bb61f4a8697e452",
+       "matrix": "debd6f2820b8d37d53dc71da474e4beeefac4f61de463213e880e11177aa39d7",
+       "transcripts": "734a4e24f065275aa6a91e855dc4f5ef36f74ffade7a15de23a41c4e62c2e73f"
+      }
+     }
+    ],
+    "method": {
+     "profile": "xenium",
+     "config": "1.2",
+     "aggregate": "mean",
+     "universe": "surface",
+     "primary_seg": "nucleus",
+     "top_n": 10,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "nucleus"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ],
+     "surface_list_sha": "36507226f963"
+    },
+    "cohort_sha": "168620fe81ee",
+    "method_sha": "fed154fbd07e",
+    "code_sha": "16c8ea97dc89"
+   }
+  },
+  {
+   "build_id": "B-CDE7CC43",
+   "created_at": "2026-12-23 15:46:12.445392",
+   "config": "1.1",
+   "n_patients": 1,
+   "n_genes": 263,
+   "computed": 0,
+   "reused": 8,
+   "secs": 0.1,
+   "code_sha": "16c8ea97dc89",
+   "note": "counterfactual: data of B-8CDAA4D7, method of B-38D2F37F",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0C2D00E0",
+      "section_id": "SE-047B01B7",
+      "inputs": {
+       "barcodes": "c41f43808d70e07f428b51a443b1ccac9719c7e03b0b11ae0d5a4fc09fd22290",
+       "cells": "8fc6f2b4c000c42ca97a1bb904a8d7608b33fa69ff86b1be0291016acbc2649c",
+       "features": "7eec84f60f3c9596e729d998b951c4ba5b5094fe3147e6b694945e1200da1602",
+       "matrix": "54af7e3e8b9e7e0cdc0a3d76a8c41ee224d8e0b4134b64910086ef60098e7a30",
+       "transcripts": "e0f1255086174758082592bbac5062f3c86f3986dc4634f2572977bdee615914"
+      }
+     }
+    ],
+    "method": {
+     "profile": "xenium",
+     "config": "1.1",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "nucleus",
+     "top_n": 20,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "nucleus"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ]
+    },
+    "cohort_sha": "af6bdf0ad315",
+    "method_sha": "62ed68b6e51e",
+    "code_sha": "16c8ea97dc89"
+   }
+  }
+ ]
 }
