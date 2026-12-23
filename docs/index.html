@@ -129,6 +129,11 @@ tr.cur td{background:#1f2833}
 .volc{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
 .volc canvas{width:100%;display:block}
 .vtip{position:absolute;pointer-events:none;background:#0b0f13;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:400 12px var(--mono);white-space:nowrap;z-index:2}
+.ntis{display:grid;gap:6px;max-width:640px}
+.nrow{display:grid;grid-template-columns:minmax(120px,240px) minmax(80px,1fr) 88px;gap:12px;align-items:center;font-size:13px;color:var(--soft)}
+.nrow i{height:10px;background:#1c232d;border-radius:5px;overflow:hidden;display:block}
+.nrow b{display:block;height:100%;border-radius:5px}
+.nrow .num{text-align:right;font-family:var(--mono);font-size:12.5px;color:var(--text)}
 .lineage{font:400 12.5px/1.7 var(--mono);color:var(--soft);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;white-space:pre}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
 .check{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px;color:var(--soft)}
@@ -158,12 +163,13 @@ const rkt=x=>x==null?'not ranked':'#'+fmt(x);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const pf=p=>p>=0.001?p.toPrecision(2):p.toExponential(1);
 const NORM={logcp10k:'log CP10k',pearson:'Pearson residuals'}, STAT={auc:'AUC',meandiff:'mean difference'};
-const PREFIX={visium:'',xenium:'sc-'};
+const PREFIX={visium:'',xenium:'sc-',crop:'seg-'};
 /* state of the open cohort */
 let D,B,last,TOP,V,PI,P,LAB,SEGS,UNIT,VO,G,GI,VI,VG,HAS,SC,imgs={};
-let current=null, mode='expr', VS=null, vP=1.301, vF=0, gQ='', gN=25, vDrag=false, sSort='rank';
+let current=null, mode='expr', VS=null, vP=1.301, vF=0, gQ='', gN=25, vDrag=false, sSort='rank', sPair=0;
 const href=g=>'#'+PREFIX[D.key]+g;
 const segShort=id=>(SEGS.find(s=>s.id===id)||{short:id}).short;
+const segL=id=>{const x=segShort(id); return id==='proseg'?x:x.toLowerCase();};
 const byRank=(a,b)=>(a.primary[last]??1e9)-(b.primary[last]??1e9)||(a.primary[last-1]??1e9)-(b.primary[last-1]??1e9);
 
 function load(key){
@@ -176,15 +182,15 @@ function load(key){
   if(VO&&G){VI=new Int32Array(G.names.length).fill(-1); VO.gi.forEach((gi,k)=>{VI[gi]=k;});
     let xm=0, ym=0; for(let k=0;k<VO.lfc.length;k++){xm=Math.max(xm,Math.abs(VO.lfc[k])); ym=Math.max(ym,VO.nlp[k]);} VO.xm=Math.ceil(xm); VO.ym=Math.ceil(ym);
     D.targets.forEach(t=>{const gi=GI[t.gene]; if(gi!=null&&VI[gi]>=0) VG[t.gene]=VI[gi];});}
-  gQ=''; gN=25; mode='expr'; vP=1.301; vF=0; sSort='rank';
+  gQ=''; gN=25; mode='expr'; vP=1.301; vF=0; sSort='rank'; sPair=0;
   /* cohort tabs */
-  $('#tabs').innerHTML=ALL.map(c=>`<button type="button" data-k="${c.key}" aria-pressed="${c.key===D.key}"><b>${esc(c.title)}</b><span>${c.patients.length} patients, ${esc(c.assay)}${c.meta.segmentations.length>1?', '+c.meta.segmentations.length+' segmentations':''}</span></button>`).join('');
-  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=ALL.find(x=>x.key===b.dataset.k); location.hash=PREFIX[c.key]+(c.targets.some(t=>t.gene==='ERBB2')?'ERBB2':c.targets[0].gene);});
+  $('#tabs').innerHTML=ALL.map(c=>`<button type="button" data-k="${c.key}" aria-pressed="${c.key===D.key}"><b>${esc(c.title)}</b><span>${c.patients.length} patient${c.patients.length>1?'s':''}, ${esc(c.assay)}${c.meta.segmentations.length>1?', '+c.meta.segmentations.length+' segmentations':''}</span></button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=ALL.find(x=>x.key===b.dataset.k); location.hash=PREFIX[c.key]+(c.targets.some(t=>t.gene==='ERBB2')?'ERBB2':c.targets.filter(t=>t.group==='top').sort((a,b)=>a.primary[a.primary.length-1]-b.primary[b.primary.length-1])[0].gene);});
   /* builds strip */
   $('#builds').innerHTML=''; $('#builds').style.setProperty('--n',B.length);
   B.forEach((b,i)=>{const c=el('div','build'+(i===last?' latest':''));
     const cause=i===0?'<span class="chip quiet">first build</span>':`<span class="chip ${b.cause}">${b.cause} changed</span>`;
-    const meth=`release ${esc(b.config)}: ${esc(b.aggregate)} across patients${SEGS.length>1?', '+esc(segShort(b.primary_seg)).toLowerCase():''}${b.universe==='surface'?', surface proteins only':''}`;
+    const meth=`release ${esc(b.config)}: ${esc(b.aggregate)} across patients${SEGS.length>1?', '+esc(segL(b.primary_seg)):''}${b.universe==='surface'?', surface proteins only':''}`;
     c.innerHTML=`<h3>Build ${i+1} <span class="id">${esc(b.id)}</span></h3><div style="margin-top:8px">${cause}</div>
     <dl><dt>Cohort</dt><dd class="num">${b.n_patients} patient${b.n_patients>1?'s':''}${b.added.length?` (+${b.added.length})`:''}</dd>
     <dt>Method</dt><dd>${meth}</dd>
@@ -206,7 +212,7 @@ function load(key){
   $('#checks').innerHTML=''; D.checks.forEach(c=>{const k=c.pass===null?['data','limit']:c.pass?['good','pass']:['bad','fail'];
     $('#checks').append(el('div','check',`<span class="chip ${k[0]}">${k[1]}</span><b>${esc(c.title)}</b>${esc(c.text)}`));});
   $('#checknote').textContent=`Run on build ${D.meta.table_build+1}, the last build that ranks all genes, unless a check says otherwise.`;
-  $('#caveat').textContent=D.meta.caveat; $('#credit').innerHTML=`Data: ${esc(D.meta.dataset)} Generated ${esc(D.meta.generated)}.`;
+  $('#caveat').textContent=D.meta.caveat.replace(/(\d) um\b/g,'$1 \u00b5m'); $('#credit').innerHTML=`Data: ${esc(D.meta.dataset).replace(/(\d) um\b/g,'$1 \u00b5m')} Surface-protein calls: Carlson and Smallegan, The accessible human surfaceome, Zenodo, doi:10.5281/zenodo.24853723, CC0.${D.meta.normal?` Normal-tissue expression: GTEx Portal, release ${esc(D.meta.normal.release)}, median TPM by tissue; licence and attribution at <a href="https://www.gtexportal.org/home/license">gtexportal.org/home/license</a>.`:''} Generated ${esc(D.meta.generated)}.`;
   const eg=D.targets.find(t=>t.gene==='ERBB2');
   if(eg){const all=[], surf=[]; B.forEach((b,i)=>{const x=eg.primary[i]; (b.universe==='surface'?surf:all).push(x==null?'not ranked':'#'+fmt(x));});
     const sb=B.find(b=>b.universe==='surface');
@@ -228,7 +234,7 @@ function drawMap(cv,p,t){
   g.fillStyle='#0b0f13'; g.fillRect(0,0,p.w,p.h);
   const im=imgs[p.patient_id]; if(im&&im.complete&&im.naturalWidth){g.globalAlpha=mode==='he'?1:.45; g.drawImage(im,0,0,p.w,p.h); g.globalAlpha=1;}
   if(mode==='he') return;
-  const e=t.expr[p.patient_id]?b64(t.expr[p.patient_id]):null, r=p.spot_r, sq=!p.img;
+  const e=t.expr[p.patient_id]?b64(t.expr[p.patient_id]):null, r=p.spot_r, sq=!p.img&&r<3;
   for(let i=0;i<p.x.length;i++){
     if(mode==='expr'){ if(!e) continue; g.fillStyle=ramp(e[i]/255);} else g.fillStyle=REG[p.region[i]];
     if(sq) g.fillRect(p.x[i]-r,p.y[i]-r,2*r,2*r); else {g.beginPath(); g.arc(p.x[i],p.y[i],r,0,6.2832); g.fill();}
@@ -246,12 +252,13 @@ function show(gene){
   const verdict=dropped?['quiet',`not ranked in build ${last+1}: not a surface protein`]:k>=Math.ceil(NV*.8)?['good',`holds: top ${N} in ${k} of ${NV} variants`]:k>=Math.ceil(NV/3)?['data',`depends on the pipeline: ${k} of ${NV}`]:k>=1?['bad',`fragile: top ${N} in ${k} of ${NV} variants`]:['quiet',`not in the top ${N} under any variant`];
   const hist=t.primary.map((x,i)=>`<span><small>build ${i+1}<br>of ${fmt(B[i].n_genes)}</small>${x==null?'<span class="nr">not ranked</span>':'#'+fmt(x)}</span>`).join('<i>&rarr;</i>');
   const rr=t.ranks[bi].filter(x=>x!=null), best=rr.length?Math.min(...rr):null, worst=rr.length?Math.max(...rr):null;
+  const NT=D.meta.normal;
   const score=UNIT==='spot'?'is the gene higher in pathologist-marked tumour spots than in reference tissue of the same section, per patient, then combined across patients.':'is the gene higher in tumour cells than in stromal and immune cells of the same section, per patient, then combined across patients.';
   const surf=t.surface_n==null?'':` Surface protein according to ${t.surface_n} of 5 databases${t.surface_n>=D.meta.surface_min_databases?'':' (below the '+D.meta.surface_min_databases+' needed for the surface filter)'}.`;
   let h=`<div class="d-head"><div><div class="eyebrow">${esc(D.title)} / target dossier / build ${bi+1} / ${esc(b.id)}</div><h2>${esc(t.gene)}</h2></div>
    <span class="chip ${verdict[0]}">${verdict[1]}</span></div>
    <div class="hist num" aria-label="Rank in each build">${hist}</div>
-   <p class="sub" style="color:var(--soft);margin:12px 0 0;max-width:74ch">${t.watch?esc(t.watch)+' ':''}Score: ${score}${surf}</p>
+   <p class="sub" style="color:var(--soft);margin:12px 0 0;max-width:74ch">${t.watch?esc(t.watch)+' ':''}Score: ${score}${surf}${t.normal?` At least ${NT.threshold} TPM in ${t.normal.n_expr} of ${t.normal.n} normal tissues (GTEx).`:''}</p>
    <div class="tiles">
     <div class="tile"><b class="num">${rkt(rk)}</b><span>rank in build ${bi+1}, of ${fmt(b.n_genes)} ${b.universe==='surface'?'surface proteins':'genes'} (primary variant)</span></div>
     <div class="tile"><b class="num">${k} of ${NV}</b><span>pipeline variants put it in the top ${N}</span></div>
@@ -275,19 +282,30 @@ function show(gene){
   rows.forEach(([n,s])=>{h+=`<tr><th>${NORM[n]} / ${STAT[s]}</th>`+cols.map(([sg,l])=>{const i=V.findIndex(v=>v.seg===sg.id&&v.norm===n&&v.stat===s&&v.label===l.id), x=t.ranks[bi][i];
     return `<td class="cell num ${x!=null&&x<=N?'in':'out'}${i===pv?' primary':''}">${x==null?'n/a':'#'+fmt(x)}</td>`;}).join('')+`</tr>`;});
   h+=`</tbody></table></div></section>`;
-  /* segmentation: every gene under both */
-  if(SC&&G){const a=SC.segs[0], z=SC.segs[1], ia=GI[t.gene], ra=ia==null?null:SC.ranks[a][ia], rz=ia==null?null:SC.ranks[z][ia];
-    h+=`<section class="blk"><h3>What re-segmentation does to every gene</h3><p class="note">The same raw transcripts, counted two ways. ${esc(segShort(a))}: ${esc(SEGS.find(s=>s.id===a).desc).replace(/(\d) um\b/g,'$1 \u00b5m')}. ${esc(segShort(z))}: ${esc(SEGS.find(s=>s.id===z).desc)}. In build ${SC.build+1}, ${SC.top_overlap} of the top ${SC.top_n} genes are the same under both and the rank correlation over ${fmt(SC.n_genes)} genes is ${SC.rho.toFixed(2)}, but ${SC.moved10} genes move more than 10 places. ${ra!=null?`${esc(t.gene)}: ${rkt(ra)} with ${esc(segShort(a)).toLowerCase()}, ${rkt(rz)} with ${esc(segShort(z)).toLowerCase()}.`:''}</p>
-    <div class="volc"><canvas id="segplot" role="img" aria-label="Rank of every gene under the two segmentations, ${esc(t.gene)} highlighted"></canvas><div class="vtip" id="stip" hidden></div></div>
+  /* segmentation: every gene under each segmentation */
+  if(SC&&G){const ia=GI[t.gene], um=x=>esc(x).replace(/(\d) um\b/g,'$1 \u00b5m');
+    const own=ia==null||SC.ranks[SC.segs[0]][ia]==null?'':`${esc(t.gene)}: ${SC.segs.map(sg=>rkt(SC.ranks[sg][ia])+' with '+esc(segL(sg))).join(', ')}.`;
+    h+=`<section class="blk"><h3>What re-segmentation does to every gene</h3><p class="note">The same raw transcripts, counted ${['','','two','three','four'][SC.segs.length]||SC.segs.length} ways. ${SC.segs.map(sg=>esc(segShort(sg))+': '+um(SEGS.find(x=>x.id===sg).desc)+'.').join(' ')}${SC.segs.length>2?` ${SC.top_all} of the top ${SC.top_n} genes are the same under all ${SC.segs.length}.`:''} ${own}</p>
+    ${SC.pairs.length>1?`<div class="modes pairs" role="group" aria-label="Pair of segmentations">${SC.pairs.map((pr,i)=>`<button type="button" data-p="${i}" aria-pressed="${i===sPair}">${esc(segShort(pr.a))} vs ${esc(segShort(pr.b))}</button>`).join('')}</div>`:''}
+    <p class="note" id="segstat" style="color:var(--soft)"></p>
+    <div class="volc"><canvas id="segplot" role="img" aria-label="Rank of every gene under two segmentations, ${esc(t.gene)} highlighted"></canvas><div class="vtip" id="stip" hidden></div></div>
     <div class="gtools"><label for="gq">Find any gene</label><input type="search" id="gq" placeholder="for example ERBB2" value="${esc(gQ)}" autocomplete="off" spellcheck="false">
     <div class="pick" role="group" aria-label="Order"><button type="button" data-s="rank" aria-pressed="${sSort==='rank'}">Best rank first</button><button type="button" data-s="change" aria-pressed="${sSort==='change'}">Largest change first</button></div><span id="gcount"></span></div>
     <div class="scroll"><table id="stab"></table></div><button type="button" class="more" id="gmore">Show 25 more</button></section>`;}
   /* evidence */
   const U=UNIT==='spot'?'spots':'cells';
-  h+=`<section class="blk"><h3>Evidence, patient by patient</h3><p class="note">Primary variant of build ${last+1}${SEGS.length>1?' ('+esc(segShort(B[last].primary_seg)).toLowerCase()+')':''}. AUC is the chance that a random tumour ${UNIT} shows more of the gene than a random reference ${UNIT} in the same section; 0.5 means no difference.</p><div class="scroll"><table><thead><tr><th>Patient</th><th>Subtype</th><th>In cohort since</th><th class="r">Tumour ${U}</th><th class="r">Reference ${U}</th><th class="r">Detected, tumour</th><th class="r">Detected, reference</th><th class="r">AUC</th><th style="min-width:130px"></th></tr></thead><tbody>`;
+  h+=`<section class="blk"><h3>Evidence, patient by patient</h3><p class="note">Primary variant of build ${last+1}${SEGS.length>1?' ('+esc(segL(B[last].primary_seg))+')':''}. AUC is the chance that a random tumour ${UNIT} shows more of the gene than a random reference ${UNIT} in the same section; 0.5 means no difference.</p><div class="scroll"><table><thead><tr><th>Patient</th><th>Subtype</th><th>In cohort since</th><th class="r">Tumour ${U}</th><th class="r">Reference ${U}</th><th class="r">Detected, tumour</th><th class="r">Detected, reference</th><th class="r">AUC</th><th style="min-width:130px"></th></tr></thead><tbody>`;
   t.per_patient.forEach(x=>{const p=P[x.patient_id], lo=Math.min(.5,x.auc), w=Math.abs(x.auc-.5);
     h+=`<tr><td class="mono">${esc(p.source_id)}<br><span style="color:var(--muted)">${esc(p.patient_id)}</span></td><td>${esc(p.subtype)}</td><td>build ${p.since}</td><td class="r num">${fmt(p.n_tumour)}</td><td class="r num">${fmt(p.n_reference)}</td><td class="r num">${Math.round(x.det_t*100)}%</td><td class="r num">${Math.round(x.det_r*100)}%</td><td class="r num">${x.auc.toFixed(2)}</td><td><div class="auc"><i style="left:${lo*100}%;width:${w*100}%;background:${x.auc>=.5?'var(--good)':'var(--bad)'}"></i></div></td></tr>`;});
   h+=`</tbody></table></div></section>`;
+  /* normal tissue */
+  if(NT){h+=`<section class="blk"><h3>In normal tissue</h3>`;
+    if(t.normal){const mx=Math.max(NT.threshold,...t.normal.top.map(x=>x[1]));
+      h+=`<p class="note">Median RNA level in non-diseased tissue from GTEx donors (release ${esc(NT.release)}, bulk RNA-seq). ${esc(t.gene)} reaches ${NT.threshold} TPM in <b style="color:var(--text)">${t.normal.n_expr} of ${t.normal.n}</b> tissues${t.normal.breast==null?'':'; normal breast: '+fmt(t.normal.breast)+' TPM'}. The eight highest are shown. This is context, not a filter: RNA in a tissue is not protein on a cell surface, and the approved targets on the watchlist are widely expressed too.</p><div class="ntis">`;
+      t.normal.top.forEach(([name,v])=>{h+=`<div class="nrow"><span>${esc(name.replace(/_/g,' '))}</span><i><b style="width:${Math.max(1,v/mx*100)}%;background:${v>=NT.threshold?'var(--data)':'var(--line)'}"></b></i><span class="num">${fmt(v)} TPM</span></div>`;});
+      h+=`</div>`;}
+    else h+=`<p class="note">No GTEx values were fetched for ${esc(t.gene)}: they were fetched for surface proteins and for genes with a dossier or on a targeted panel.</p>`;
+    h+=`</section>`;}
   /* patients as the unit */
   if(VO&&G){const pt=t.patient;
     const own=pt?`${esc(t.gene)}: log2 fold change ${pt.lfc>=0?'+':''}${pt.lfc.toFixed(2)}, p = ${pt.p.toPrecision(2)}, adjusted p = ${pt.adj.toFixed(2)}.`:`${esc(t.gene)} was too low in the pooled counts to be tested.`;
@@ -307,7 +325,7 @@ function show(gene){
   h+=`</div></section>`;
   /* lineage */
   const bl=B[last], pvl=V[PI], li=D.meta.lineage_inputs;
-  const L=[`build        ${bl.id}   created ${bl.created}`,`cohort       ${bl.cohort_sha}   (${bl.n_patients} patients, consent scope "research" checked in the cohort query)`,`method       ${bl.method_sha}   release ${bl.config}, aggregate=${bl.aggregate}, universe=${bl.universe}`,`code         ${bl.code_sha}   target_dossier.py`,`primary      ${pvl.seg} | ${pvl.norm} | ${pvl.label} | ${pvl.stat}`,`label rule   ${LAB[pvl.label].rule_sha}   ${LAB[pvl.label].desc}`];
+  const L=[`build        ${bl.id}   created ${bl.created}`,`cohort       ${bl.cohort_sha}   (${bl.n_patients} patient${bl.n_patients>1?'s':''}, consent scope "research" checked in the cohort query)`,`method       ${bl.method_sha}   release ${bl.config}, aggregate=${bl.aggregate}, universe=${bl.universe}`,`code         ${bl.code_sha}   target_dossier.py`,`primary      ${pvl.seg} | ${pvl.norm} | ${pvl.label} | ${pvl.stat}`,`label rule   ${LAB[pvl.label].rule_sha}   ${LAB[pvl.label].desc}`];
   if(bl.surface_list_sha) L.push(`surface list ${bl.surface_list_sha}   genes called surface by >= ${D.meta.surface_min_databases} of UniProt, GO, SURFY, CSPA, HPA (Zenodo 24853723)`);
   L.push('',`raw inputs (sha256, first 12)        ${li[0].padEnd(15)} ${li[1].padEnd(14)} section`);
   D.patients.forEach(p=>L.push(`  ${p.source_id.padEnd(10)} ${p.patient_id}       ${p.inputs[li[0]]}    ${p.inputs[li[1]]}   ${p.section_id}`));
@@ -322,9 +340,12 @@ function show(gene){
   const sp=$('#segplot'); if(sp){sp.onpointermove=segHover; sp.onpointerleave=()=>{$('#stip').hidden=true;};
     $('#gq').oninput=e=>{gQ=e.target.value; gN=25; renderSegGenes();}; $('#gmore').onclick=()=>{gN+=25; renderSegGenes();};
     document.querySelectorAll('.pick button').forEach(bt=>bt.onclick=()=>{sSort=bt.dataset.s; gN=25; document.querySelectorAll('.pick button').forEach(o=>o.setAttribute('aria-pressed',o===bt)); renderSegGenes();});
-    drawSeg(); renderSegGenes();}
+    document.querySelectorAll('.pairs button').forEach(bt=>bt.onclick=()=>{sPair=+bt.dataset.p; gN=25; document.querySelectorAll('.pairs button').forEach(o=>o.setAttribute('aria-pressed',o===bt)); segStat(); drawSeg(); renderSegGenes();});
+    segStat(); drawSeg(); renderSegGenes();}
   const cur=document.querySelector('.row[aria-current="true"]'), LS=$('#list'); if(cur&&LS.scrollHeight>LS.clientHeight) LS.scrollTop=Math.max(0,cur.offsetTop-LS.clientHeight/2);
 }
+const normCell=i=>{if(!G.normal) return ''; const v=G.normal[i]; return `<td class="r num">${v<0?'<span style="color:var(--muted)">not fetched</span>':v+' of '+D.meta.normal.n_tissues}</td>`;};
+const normHead=()=>D.meta.normal?`<th class="r">Normal tissues at ${D.meta.normal.threshold} TPM</th>`:'';
 const surfCell=i=>{const s=G.surface[i]; return s<0?'<span style="color:var(--muted)">no record</span>':`${s} of 5`;};
 const geneCell=i=>{const nm=esc(G.names[i]); return HAS.has(G.names[i])?`<a href="${href(nm)}">${nm}</a><span class="tag">dossier</span>`:nm;};
 
@@ -368,11 +389,11 @@ function renderGenes(){
   const cls=i=>{const nm=G.names[i].toUpperCase(); return !q?0:nm===q?0:nm.startsWith(q)?1:2;}, key=i=>VI[i]<0?99:-VO.nlp[VI[i]];
   rows.sort((a,b)=>cls(a)-cls(b)||key(a)-key(b)||((G.r[last][a]??1e9)-(G.r[last][b]??1e9)));
   const rk=x=>x==null?'<span style="color:var(--muted)">not ranked</span>':'#'+fmt(x);
-  let h=`<thead><tr><th>Gene</th><th class="r">log2 fold change</th><th class="r">p</th><th class="r">Adjusted p</th>${B.map((b,i)=>`<th class="r">Rank, build ${i+1}</th>`).join('')}<th class="r">Surface, databases</th></tr></thead><tbody>`;
+  let h=`<thead><tr><th>Gene</th><th class="r">log2 fold change</th><th class="r">p</th><th class="r">Adjusted p</th>${B.map((b,i)=>`<th class="r">Rank, build ${i+1}</th>`).join('')}<th class="r">Surface, databases</th>${normHead()}</tr></thead><tbody>`;
   rows.slice(0,gN).forEach(i=>{const k=VI[i];
     const st=k<0?`<td class="r" colspan="3" style="color:var(--muted)">too low in the pooled counts to test</td>`:`<td class="r num">${VO.lfc[k]>=0?'+':'&minus;'}${Math.abs(VO.lfc[k]).toFixed(2)}</td><td class="r num">${pf(Math.pow(10,-VO.nlp[k]))}</td><td class="r num">${VO.adj[k].toFixed(2)}</td>`;
-    h+=`<tr${G.names[i]===current.gene?' class="cur"':''}><td class="mono">${geneCell(i)}</td>${st}${G.r.map(r=>`<td class="r num">${rk(r[i])}</td>`).join('')}<td class="r num">${surfCell(i)}</td></tr>`;});
-  if(!rows.length) h+=`<tr><td colspan="${5+B.length}" style="color:var(--muted)">${q?'No gene name contains that text.':'No gene clears the line. Move it down.'}</td></tr>`;
+    h+=`<tr${G.names[i]===current.gene?' class="cur"':''}><td class="mono">${geneCell(i)}</td>${st}${G.r.map(r=>`<td class="r num">${rk(r[i])}</td>`).join('')}<td class="r num">${surfCell(i)}</td>${normCell(i)}</tr>`;});
+  if(!rows.length) h+=`<tr><td colspan="${6+B.length}" style="color:var(--muted)">${q?'No gene name contains that text.':'No gene clears the line. Move it down.'}</td></tr>`;
   tb.innerHTML=h+'</tbody>';
   $('#gcount').textContent=q?`${fmt(rows.length)} of ${fmt(G.names.length)} genes match`:`showing the ${fmt(rows.length)} genes that clear the line, smallest p first`;
   $('#gmore').hidden=rows.length<=gN;
@@ -390,14 +411,19 @@ function volcanoPointer(e){
   tip.hidden=false; tip.style.left=Math.min(mx+22,VS.W-230)+'px'; tip.style.top=Math.max(my-18,4)+'px';
 }
 
-/* two segmentations: rank against rank for every gene, and the table behind it */
+/* segmentations: rank against rank for every gene, one pair at a time, and the table behind it */
 let SS=null;
+const pairNow=()=>SC.pairs[Math.min(sPair,SC.pairs.length-1)];
+function segStat(){
+  const el=$('#segstat'); if(!el||!SC) return; const pr=pairNow(), ia=GI[current.gene];
+  el.innerHTML=`${esc(segShort(pr.a))} against ${esc(segL(pr.b))}, build ${SC.build+1}: <b style="color:var(--text)">${pr.top_overlap} of the top ${SC.top_n}</b> genes are the same, the rank correlation over ${fmt(SC.n_genes)} genes is ${pr.rho.toFixed(2)}, and <b style="color:var(--text)">${pr.moved10}</b> genes move more than 10 places.`;
+}
 function drawSeg(){
-  const cv=$('#segplot'); if(!cv||!SC||!current) return;
+  const cv=$('#segplot'); if(!cv||!SC||!current) return; const pr=pairNow();
   const dpr=Math.min(2,window.devicePixelRatio||1), W=cv.clientWidth||600, H=Math.round(Math.min(420,Math.max(280,W*0.55)));
   cv.style.height=H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
   const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
-  const a=SC.ranks[SC.segs[0]], z=SC.ranks[SC.segs[1]], n=SC.n_genes, m={l:62,r:18,t:16,b:46};
+  const a=SC.ranks[pr.a], z=SC.ranks[pr.b], n=SC.n_genes, m={l:62,r:18,t:16,b:46};
   const X=v=>m.l+(v-1)/(n-1)*(W-m.l-m.r), Y=v=>m.t+(v-1)/(n-1)*(H-m.t-m.b); SS={X,Y,W,H};
   g.font='12px "JetBrains Mono", ui-monospace, monospace'; g.lineWidth=1;
   g.fillStyle='rgba(76,195,138,.10)'; g.fillRect(X(1),Y(1),X(SC.top_n)-X(1),Y(SC.top_n)-Y(1));
@@ -405,39 +431,42 @@ function drawSeg(){
   ticks.forEach(v=>{g.strokeStyle='#222b36'; g.beginPath(); g.moveTo(X(v),m.t); g.lineTo(X(v),H-m.b); g.stroke(); g.beginPath(); g.moveTo(m.l,Y(v)); g.lineTo(W-m.r,Y(v)); g.stroke();
     g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText('#'+v,X(v),H-m.b+16); g.textAlign='right'; g.fillText('#'+v,m.l-8,Y(v)+4);});
   g.strokeStyle='#59636f'; g.setLineDash([5,4]); g.beginPath(); g.moveTo(X(1),Y(1)); g.lineTo(X(n),Y(n)); g.stroke(); g.setLineDash([]);
-  g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText(`rank with ${segShort(SC.segs[0]).toLowerCase()} (best on the left)`,m.l+(W-m.l-m.r)/2,H-8);
-  g.save(); g.translate(14,m.t+(H-m.t-m.b)/2); g.rotate(-Math.PI/2); g.fillText(`rank with ${segShort(SC.segs[1]).toLowerCase()} (best on top)`,0,0); g.restore();
+  g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText(`rank with ${segL(pr.a)} (best on the left)`,m.l+(W-m.l-m.r)/2,H-8);
+  g.save(); g.translate(14,m.t+(H-m.t-m.b)/2); g.rotate(-Math.PI/2); g.fillText(`rank with ${segL(pr.b)} (best on top)`,0,0); g.restore();
   g.fillStyle='#9AA7B5'; g.textAlign='right'; g.fillText(`shaded corner: top ${SC.top_n} under both. On the dashed line: same rank under both.`,W-m.r-6,m.t+14);
   for(let i=0;i<a.length;i++){if(a[i]==null||z[i]==null) continue; g.fillStyle=HAS.has(G.names[i])?'#C4CDD8':'rgba(154,167,181,.55)'; g.beginPath(); g.arc(X(a[i]),Y(z[i]),HAS.has(G.names[i])?3:2.2,0,6.2832); g.fill();}
   const i=GI[current.gene]; if(i!=null&&a[i]!=null){const x=X(a[i]), y=Y(z[i]); g.fillStyle='#4CC38A'; g.strokeStyle='#0F1419'; g.lineWidth=2; g.beginPath(); g.arc(x,y,6.5,0,6.2832); g.fill(); g.stroke();
     g.font='600 13px "JetBrains Mono", ui-monospace, monospace'; g.textAlign=x>W-140?'right':'left'; g.lineWidth=4; g.strokeStyle='#171D25'; g.strokeText(current.gene,x+(x>W-140?-12:12),y+(y<m.t+24?20:-11)); g.fillStyle='#4CC38A'; g.fillText(current.gene,x+(x>W-140?-12:12),y+(y<m.t+24?20:-11));}
 }
 function segHover(e){
-  if(!SS) return; const r=e.currentTarget.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, a=SC.ranks[SC.segs[0]], z=SC.ranks[SC.segs[1]];
+  if(!SS) return; const pr=pairNow(), r=e.currentTarget.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, a=SC.ranks[pr.a], z=SC.ranks[pr.b];
   let b=-1, bd=81; for(let i=0;i<a.length;i++){if(a[i]==null) continue; const dx=SS.X(a[i])-mx, dy=SS.Y(z[i])-my, d=dx*dx+dy*dy; if(d<bd){bd=d;b=i;}}
   const tip=$('#stip'); if(b<0){tip.hidden=true;return;}
   tip.textContent=`${G.names[b]}  #${a[b]} to #${z[b]}`; tip.hidden=false; tip.style.left=Math.min(mx+22,SS.W-200)+'px'; tip.style.top=Math.max(my-18,4)+'px';
 }
 function renderSegGenes(){
-  const tb=$('#stab'); if(!tb||!SC||!G) return; const q=gQ.trim().toUpperCase(), a=SC.ranks[SC.segs[0]], z=SC.ranks[SC.segs[1]]; let rows=[];
+  const tb=$('#stab'); if(!tb||!SC||!G) return; const q=gQ.trim().toUpperCase(), pr=pairNow(), a=SC.ranks[pr.a], z=SC.ranks[pr.b], R=SC.segs.map(sg=>SC.ranks[sg]); let rows=[];
   for(let i=0;i<G.names.length;i++) if(a[i]!=null&&(!q||G.names[i].toUpperCase().includes(q))) rows.push(i);
-  const cls=i=>{const nm=G.names[i].toUpperCase(); return !q?0:nm===q?0:nm.startsWith(q)?1:2;};
-  rows.sort((x,y)=>cls(x)-cls(y)||(sSort==='change'?Math.abs(z[y]-a[y])-Math.abs(z[x]-a[x]):Math.min(a[x],z[x])-Math.min(a[y],z[y]))||a[x]-a[y]);
-  let h=`<thead><tr><th>Gene</th><th class="r">Rank, ${esc(segShort(SC.segs[0])).toLowerCase()}</th><th class="r">Rank, ${esc(segShort(SC.segs[1])).toLowerCase()}</th><th class="r">Change</th><th class="r">Top ${SC.top_n} under</th><th class="r">Surface, databases</th></tr></thead><tbody>`;
-  rows.slice(0,gN).forEach(i=>{const d=z[i]-a[i], inA=a[i]<=SC.top_n, inZ=z[i]<=SC.top_n;
-    h+=`<tr${G.names[i]===current.gene?' class="cur"':''}><td class="mono">${geneCell(i)}</td><td class="r num">#${a[i]}</td><td class="r num">#${z[i]}</td><td class="r num">${d===0?'<span class="flat">0</span>':d<0?`<span class="up">&#9650;${-d}</span>`:`<span class="down">&#9660;${d}</span>`}</td><td class="r">${inA&&inZ?'both':inA?esc(segShort(SC.segs[0])).toLowerCase():inZ?esc(segShort(SC.segs[1])).toLowerCase():'<span style="color:var(--muted)">neither</span>'}</td><td class="r num">${surfCell(i)}</td></tr>`;});
-  if(!rows.length) h+=`<tr><td colspan="6" style="color:var(--muted)">No gene name contains that text.</td></tr>`;
+  const cls=i=>{const nm=G.names[i].toUpperCase(); return !q?0:nm===q?0:nm.startsWith(q)?1:2;}, best=i=>Math.min(...R.map(r=>r[i]));
+  rows.sort((x,y)=>cls(x)-cls(y)||(sSort==='change'?Math.abs(z[y]-a[y])-Math.abs(z[x]-a[x]):best(x)-best(y))||a[x]-a[y]);
+  let h=`<thead><tr><th>Gene</th>${SC.segs.map(sg=>`<th class="r">Rank, ${esc(segL(sg))}</th>`).join('')}<th class="r">Change${SC.segs.length>2?', '+esc(segL(pr.a))+' to '+esc(segL(pr.b)):''}</th><th class="r">Top ${SC.top_n} under</th><th class="r">Surface, databases</th>${normHead()}</tr></thead><tbody>`;
+  rows.slice(0,gN).forEach(i=>{const d=z[i]-a[i], inn=SC.segs.filter(sg=>SC.ranks[sg][i]<=SC.top_n);
+    const under=inn.length===SC.segs.length?(SC.segs.length===2?'both':'all '+SC.segs.length):inn.length===0?`<span style="color:var(--muted)">${SC.segs.length===2?'neither':'none'}</span>`:inn.map(sg=>esc(segL(sg))).join(', ');
+    h+=`<tr${G.names[i]===current.gene?' class="cur"':''}><td class="mono">${geneCell(i)}</td>${R.map(r=>`<td class="r num">#${r[i]}</td>`).join('')}<td class="r num">${d===0?'<span class="flat">0</span>':d<0?`<span class="up">&#9650;${-d}</span>`:`<span class="down">&#9660;${d}</span>`}</td><td class="r">${under}</td><td class="r num">${surfCell(i)}</td>${normCell(i)}</tr>`;});
+  if(!rows.length) h+=`<tr><td colspan="${5+SC.segs.length}" style="color:var(--muted)">No gene name contains that text.</td></tr>`;
   tb.innerHTML=h+'</tbody>';
   $('#gcount').textContent=q?`${fmt(rows.length)} of ${fmt(SC.n_genes)} genes match`:`${fmt(rows.length)} genes, build ${SC.build+1}`;
   $('#gmore').hidden=rows.length<=gN;
 }
 addEventListener('resize',()=>{drawVolcano(); drawSeg();});
 
-/* routing: #GENE opens the spot cohort, #sc-GENE the single-cell cohort */
+/* routing: #GENE opens the spot cohort, #sc-GENE the single-cell cohort, #seg-GENE the independent-segmentation crop */
 function route(){
-  const h=decodeURIComponent(location.hash.slice(1)), sc=h.startsWith('sc-'), key=sc?'xenium':'visium';
+  const h=decodeURIComponent(location.hash.slice(1));
+  const hit=Object.entries(PREFIX).filter(([k,p])=>p&&h.startsWith(p)&&ALL.some(c=>c.key===k)).sort((a,b)=>b[1].length-a[1].length)[0];
+  const key=hit?hit[0]:'visium';
   if(!D||D.key!==key) load(key);
-  show(sc?h.slice(3):h);
+  show(hit?h.slice(hit[1].length):h);
 }
 addEventListener('hashchange',()=>{route(); const d=$('#dossier'); if(d.getBoundingClientRect().top<0) d.scrollIntoView({block:'start'});});
 route();

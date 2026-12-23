@@ -12,13 +12,15 @@ every number can be traced back to raw inputs, segmentation, label version and p
   lineage          every build records its inputs by hash, label rules, parameters and code hash
   consent          checked in the cohort query of every build
 
-Two cohorts are supported (see PROFILES):
+Three cohorts are supported (see PROFILES):
   visium   Wu et al., spatial transcriptomics of human breast cancers (Zenodo 4739739, CC-BY-4.0); spots
   xenium   Janesick et al. 2023, Xenium human breast cancer, as mirrored in Zenodo 18149456 (CC-BY-4.0); cells,
            under two segmentations of the same transcripts
+  crop     a 450 um Xenium breast cancer crop with the instrument's and a Proseg segmentation of the same
+           transcripts (SegTraQ tutorial data, Zenodo 24906910, CC-BY-4.0)
 """
 from __future__ import annotations
-import argparse, datetime as dt, gzip, hashlib, inspect, json, os, pathlib, re, sys, time
+import argparse, datetime as dt, gzip, hashlib, inspect, io, json, os, pathlib, re, sys, time, zipfile
 import numpy as np, pandas as pd, scipy.io, scipy.sparse as sp, scipy.stats as ss
 import duckdb
 
@@ -28,6 +30,8 @@ NORMS = ("logcp10k", "pearson")
 STATS = ("auc", "meandiff")
 PARAMS = {"min_compute_detect": 0.01, "min_units_per_group": 20, "exclude_gene_regex": r"^(?:MT-|RP[SL]\d)",
           "pearson_theta": 100.0, "surface_min_databases": 3, "transcript_min_qv": 20}
+NORMAL_TPM = 10.0                  # a normal tissue "expresses" a gene at this median TPM or more (annotation only; ranks do not use it)
+CONTROL_FEATURES = r"^(?:NegControl|BLANK|Unassigned|Deprecated|Intergenic|antisense)"
 
 # marker genes of the cell-label rule (single-cell cohort); they are left out of the ranking, because a gene
 # that defines the groups cannot also be scored between them
@@ -82,6 +86,32 @@ PROFILES = {
                   "segmentations are the two unit definitions the instrument ships (expanded cell and nucleus only), not two independent "
                   "segmentation models. Tumour cells are called by a marker rule, so normal luminal epithelium counts as tumour, and the marker "
                   "genes themselves are not ranked. Robustness is not biological validity.",
+    },
+    "crop": {
+        "title": "Independent segmentation", "assay": "10x Xenium", "unit": "cell", "source": "zenodo:24906910",
+        "dataset": "Lazic, SegTraQ tutorial data: a 450 um crop of a Xenium human breast cancer section (GEO GSM9509160, Bilous et al.), "
+                   "with the instrument's segmentation and a Proseg 3.2.0 segmentation. Zenodo, doi:10.5281/zenodo.24906910, CC-BY-4.0.",
+        "segmentations": {"cell": "the instrument's cells (each DAPI nucleus expanded by up to 15 um), with every transcript assigned to the cell",
+                          "nucleus": "the instrument's cells, with only the transcripts that lie inside the DAPI nucleus",
+                          "proseg": "cells drawn by Proseg 3.2.0, a model that segments from the transcripts themselves; it was run by the "
+                                    "data's authors and leaves transcripts it reads as background unassigned"},
+        "label_versions": {
+            "markers_strict": "tumour = cells with >= 3 luminal-epithelial marker transcripts and >= 3x more than non-tumour markers "
+                              "(stroma, immune, endothelium, basal/myoepithelial); reference = the mirror rule; other cells excluded",
+            "markers_lenient": "tumour = cells with >= 1 luminal-epithelial marker transcript and more than non-tumour markers; "
+                               "reference = the mirror rule; other cells excluded",
+        },
+        "label_short": {"markers_strict": "strict cell labels", "markers_lenient": "lenient cell labels"},
+        "seg_short": {"cell": "Expanded cell", "nucleus": "Nucleus only", "proseg": "Proseg"},
+        "primary": {"norm": "logcp10k", "label": "markers_strict", "stat": "auc"},
+        "min_detect_frac": 0.02, "exclude_genes": MARKERS["epithelial"] + MARKERS["other"], "lineage_inputs": ["xenium_archive", "proseg_archive"],
+        "configs": {"1.0": {"aggregate": "mean", "universe": "all", "primary_seg": "cell", "top_n": 20},
+                    "1.1": {"aggregate": "mean", "universe": "all", "primary_seg": "proseg", "top_n": 20},
+                    "1.2": {"aggregate": "mean", "universe": "surface", "primary_seg": "proseg", "top_n": 10}},
+        "caveat": "One patient and one 450 um crop of about 2,000 cells, so this shows what an independent segmentation model does to a "
+                  "ranking and nothing about the tumour type. Proseg was run by the data's authors; here its assignment of each transcript is "
+                  "only re-counted. Tumour cells are called by a marker rule, and the marker genes themselves are not ranked. Robustness is "
+                  "not biological validity.",
     },
 }
 
@@ -273,6 +303,13 @@ class Hub:
         self.db.execute("INSERT OR REPLACE INTO section VALUES (?,?,?,?,?,?)",
                         [section_id, sample_id, self.p["assay"], int(n_genes), json.dumps(sha, sort_keys=True), now()])
 
+    def _store_units(self, section_id, seg, df):
+        """Units (spots or cells) belong to a segmentation: one table per section and segmentation."""
+        df.assign(seg=seg).to_parquet(self.root / "units" / f"{section_id}__{seg}.parquet", index=False)
+
+    def units(self, section_id, seg):
+        return pd.read_parquet(self.root / "units" / f"{section_id}__{seg}.parquet")
+
     def _store_matrix(self, section_id, seg, X, unit_ids, genes, qc=None):
         import anndata as ad
         ad.AnnData(X=sp.csr_matrix(X), obs=pd.DataFrame(index=unit_ids), var=pd.DataFrame(index=genes)
@@ -316,9 +353,9 @@ class Hub:
         pos = pd.read_csv(self.raw(sha["positions"]), header=None, index_col=0).reindex(bcs)
         unit_id = np.array([f"{section_id}:{b}" for b in bcs])
         source_ann = ann["Classification"].astype(object).where(ann["Classification"].notna(), None).values
-        pd.DataFrame({"unit_id": unit_id, "section_id": section_id, "barcode": bcs, "x": pos[5].values.astype(float),
-                      "y": pos[4].values.astype(float), "n_counts": np.asarray(X.sum(1)).ravel(), "source_annotation": source_ann}
-                     ).to_parquet(self.root / "units" / f"{section_id}.parquet", index=False)
+        self._store_units(section_id, "spot", pd.DataFrame({
+            "unit_id": unit_id, "section_id": section_id, "barcode": bcs, "x": pos[5].values.astype(float),
+            "y": pos[4].values.astype(float), "n_counts": np.asarray(X.sum(1)).ravel(), "source_annotation": source_ann}))
         self._store_matrix(section_id, "spot", X, unit_id, genes)
         self._store_labels(section_id, "spot", unit_id, {v: [classify_region(a, v) for a in source_ann] for v in self.p["label_versions"]})
         subtype = str(ann["subtype"].dropna().iloc[0])
@@ -375,10 +412,10 @@ class Hub:
               "vendor_cells_differing": int(np.unique((V != M["cell"]).nonzero()[0]).size) if not vendor_same and V.shape == M["cell"].shape else 0,
               "nucleus_within_cell": subset_ok, "nucleus_share_of_counts": float(M["nucleus"].sum() / max(M["cell"].sum(), 1))}
         unit_id = np.array([f"{section_id}:{c}" for c in cell_ids])
-        pd.DataFrame({"unit_id": unit_id, "section_id": section_id, "barcode": cell_ids.astype(str), "x": cells["x_centroid"].values.astype(float),
-                      "y": cells["y_centroid"].values.astype(float), "n_counts": np.asarray(M["cell"].sum(1)).ravel(),
-                      "cell_area": cells["cell_area"].values, "nucleus_area": cells["nucleus_area"].values}
-                     ).to_parquet(self.root / "units" / f"{section_id}.parquet", index=False)
+        for seg in M:                            # the nucleus counts belong to the same cells, so both segmentations share these units
+            self._store_units(section_id, seg, pd.DataFrame({
+                "unit_id": unit_id, "section_id": section_id, "barcode": cell_ids.astype(str), "x": cells["x_centroid"].values.astype(float),
+                "y": cells["y_centroid"].values.astype(float), "n_counts": np.asarray(M[seg].sum(1)).ravel()}))
         missing = [g for g in MARKERS["epithelial"] + MARKERS["other"] if g not in col_of.index]
         if missing:                              # the label rule must be the same rule in every section
             raise ValueError(f"{source_patient_id}: marker genes not in this section's panel: {missing}")
@@ -393,6 +430,76 @@ class Hub:
         log(f"  {source_patient_id}: patient {patient_id} / section {section_id}  {shape[0]} cells x {shape[1]} genes; {n_rows} transcripts read, "
             f"cell matrix {int(M['cell'].sum())} counts, nucleus matrix {int(M['nucleus'].sum())} ({qc['nucleus_share_of_counts']:.0%}); "
             f"vendor matrix reproduced: {vendor_same}; nucleus within cell: {subset_ok}; {time.time() - t0:.0f} s")
+        return section_id
+
+    # ---------------------------------------------------------------- ingest: Xenium crop, instrument and Proseg segmentations
+    def ingest_crop(self, raw_dir, source_patient_id="Crop1", subtype="not reported", log=print):
+        """One transcript table, three ways to turn it into cells. Only the two Parquet transcript tables inside the archives are read."""
+        import pyarrow.parquet as pq
+        raw_dir = pathlib.Path(raw_dir)
+        files = {"xenium_archive": raw_dir / "xenium_breast_crop.zarr.zip", "proseg_archive": raw_dir / "proseg_breast_crop.zarr.zip"}
+        sha = {k: self.register_raw(p, k, f"{self.p['source']}/{p.name}") for k, p in files.items()}
+        patient_id = mint("PT", self.p["source"], source_patient_id)
+        sample_id = mint("SA", patient_id, "primary-tumour", "1")
+        section_id = mint("SE", sample_id, "xenium-crop", "1")
+        if self._same_inputs(section_id, sha):
+            log(f"  {source_patient_id}: already registered as {section_id} with identical raw inputs -- nothing to do")
+            return section_id
+
+        def member(key, stem, columns):
+            with zipfile.ZipFile(self.raw(sha[key])) as z:
+                return pq.read_table(io.BytesIO(z.read(f"{stem}.zarr/points/transcripts/points.parquet/part.0.parquet")), columns=columns).to_pandas()
+        tx = member("xenium_archive", "xenium_breast_crop", ["transcript_id", "feature_name", "cell_id", "overlaps_nucleus", "qv", "x", "y"])
+        tp = member("proseg_archive", "proseg_breast_crop", ["transcript_id", "assignment"])
+        t = tx.merge(tp, on="transcript_id", how="outer", indicator=True)
+        same_transcripts = bool((t["_merge"] == "both").all() and t.transcript_id.is_unique)
+        if not same_transcripts:
+            raise ValueError("the two archives do not hold the same transcripts")
+        name = t.feature_name.astype(str)
+        genes = np.array(sorted(g for g in name.unique() if not re.match(CONTROL_FEATURES, g)))
+        missing = [g for g in MARKERS["epithelial"] + MARKERS["other"] if g not in set(genes)]
+        if missing:
+            raise ValueError(f"{source_patient_id}: marker genes not in this section's panel: {missing}")
+        col_of = pd.Series(np.arange(len(genes)), index=genes)
+        good = (t.qv.values >= PARAMS["transcript_min_qv"]) & name.isin(genes).values
+        cell = t.cell_id.astype(str).where(t.cell_id.astype(str) != "UNASSIGNED")
+        owner = {"cell": cell, "nucleus": cell.where(t.overlaps_nucleus == 1),
+                 "proseg": t.assignment.map(lambda a: None if pd.isna(a) else f"proseg-{int(a)}")}
+        M, ids, n_units = {}, {}, {}
+        for seg, own in owner.items():
+            base = owner["cell"] if seg == "nucleus" else own      # nucleus counts stay attached to the instrument's cells
+            ids[seg] = np.array(sorted(base.dropna().unique()))
+            row_of = pd.Series(np.arange(len(ids[seg])), index=ids[seg])
+            ok = good & own.notna().values
+            M[seg] = sp.coo_matrix((np.ones(int(ok.sum()), np.int32), (row_of[own[ok]].values, col_of[name[ok]].values)),
+                                   shape=(len(ids[seg]), len(genes))).tocsr()
+            cen = t[base.notna().values].groupby(base.dropna().values)[["x", "y"]].mean().reindex(ids[seg])
+            unit_id = np.array([f"{section_id}:{b}" for b in ids[seg]])
+            self._store_units(section_id, seg, pd.DataFrame({"unit_id": unit_id, "section_id": section_id, "barcode": ids[seg], "x": cen.x.values,
+                                                             "y": cen.y.values, "n_counts": np.asarray(M[seg].sum(1)).ravel()}))
+            n_units[seg] = len(ids[seg])
+        # how different are the two sets of cells? per Proseg cell, the share of its transcripts that one instrument cell holds
+        both = pd.DataFrame({"c": owner["cell"], "p": owner["proseg"]})[good].dropna()
+        pair = both.groupby(["p", "c"]).size()
+        overlap = float((pair.groupby(level=0).max() / both.groupby("p").size()).median())
+        n_good = int(good.sum())
+        qc = {"transcripts_read": int(len(t)), "below_qv": int((t.qv.values < PARAMS["transcript_min_qv"]).sum()), "gene_transcripts": n_good,
+              "same_transcripts": same_transcripts, "nucleus_within_cell": bool((M["nucleus"] > M["cell"]).nnz == 0),
+              "assigned_share": {seg: float(M[seg].sum() / n_good) for seg in M}, "n_units": n_units,
+              "proseg_cell_in_one_instrument_cell": overlap,
+              "changed_assignment": int((owner["cell"].notna().values != owner["proseg"].notna().values)[good].sum())}
+        epi_i, oth_i = [int(col_of[g]) for g in MARKERS["epithelial"]], [int(col_of[g]) for g in MARKERS["other"]]
+        for seg, X in M.items():
+            unit_id = np.array([f"{section_id}:{b}" for b in ids[seg]])
+            self._store_matrix(section_id, seg, X, unit_id, genes, qc)
+            epi, oth = np.asarray(X[:, epi_i].sum(1)).ravel(), np.asarray(X[:, oth_i].sum(1)).ravel()
+            self._store_labels(section_id, seg, unit_id, {v: classify_cells(epi, oth, v) for v in self.p["label_versions"]})
+        self._register_identity(patient_id, sample_id, section_id, source_patient_id, subtype, "public dataset, CC-BY-4.0 (Zenodo 24906910)",
+                                len(genes), sha)
+        self._views()
+        log(f"  {source_patient_id}: patient {patient_id} / section {section_id}  {len(t)} transcripts, {len(genes)} genes; "
+            + "; ".join(f"{seg}: {n_units[seg]} cells, {qc['assigned_share'][seg]:.0%} of gene transcripts" for seg in M)
+            + f"; a Proseg cell shares a median {overlap:.0%} of its transcripts with one instrument cell")
         return section_id
 
     # ---------------------------------------------------------------- gene annotation: surface proteins
@@ -410,6 +517,30 @@ class Hub:
 
     def surface_table(self):
         return self.db.execute("SELECT gene, n_db_surface, source_sha FROM gene_annotation").df().set_index("gene")
+
+    # ---------------------------------------------------------------- gene annotation: expression in normal tissue
+    def load_normal(self, tsv_path, release="gtex_v8", source_uri="gtexportal:api-v2/expression/medianGeneExpression", log=print):
+        """Median expression by normal tissue (columns gene, tissue, median_tpm). An annotation: no rank uses it."""
+        sha = self.register_raw(tsv_path, "normal_tissue_expression", f"{source_uri}?datasetId={release}")
+        g = pd.read_csv(self.raw(sha), sep="\t", usecols=["gene", "tissue", "median_tpm"])
+        g = g[~g.tissue.str.startswith("Cells_")].assign(source_sha=sha, release=release)     # cultured cell lines are not tissues
+        self.db.execute("DROP TABLE IF EXISTS gene_normal")
+        self.db.execute("CREATE TABLE gene_normal AS SELECT gene, tissue, median_tpm, source_sha, release FROM g")
+        log(f"  normal tissue: {g.gene.nunique()} genes x {g.tissue.nunique()} tissues ({release})")
+        return sha
+
+    def normal_table(self):
+        """genes x tissues median TPM, or None when no normal-tissue table was loaded."""
+        if not self.db.execute("SELECT 1 FROM information_schema.tables WHERE table_name='gene_normal'").fetchone():
+            return None
+        d = self.db.execute("SELECT gene, tissue, median_tpm FROM gene_normal").df()
+        return d.pivot(index="gene", columns="tissue", values="median_tpm")
+
+    def normal_meta(self):
+        if self.normal_table() is None:
+            return None
+        sha, release, n = self.db.execute("SELECT any_value(source_sha), any_value(release), count(DISTINCT tissue) FROM gene_normal").fetchone()
+        return {"release": release, "sha": sha[:12], "n_tissues": int(n), "threshold": NORMAL_TPM}
 
     # ---------------------------------------------------------------- data access
     def counts(self, section_id, seg):
@@ -519,7 +650,8 @@ class Hub:
                         [build_id, now(), config, man["cohort_sha"], man["method_sha"], man["code_sha"], json.dumps(man), len(cohort), len(genes),
                          hits, misses, secs, note])
         log(f"build {build_id}: {self.profile} config {config} ({cfg['aggregate']}, universe {cfg['universe']}, primary segmentation "
-            f"{cfg['primary_seg']}), {len(cohort)} patients, {len(genes)} genes, {len(E)} variants; per-patient effects: {misses} computed, "
+            f"{cfg['primary_seg']}), {len(cohort)} patient{'s' if len(cohort) != 1 else ''}, {len(genes)} genes, {len(E)} variants; "
+            f"per-patient effects: {misses} computed, "
             f"{hits} reused; {secs:.1f} s")
         return build_id
 
@@ -622,6 +754,21 @@ def selftest(hub, build_id, marker_build=None, seed=0):
              "text": f"COL1A1, COL1A2, DCN, LUM, PTPRC and CD3E all rank below the {min(neg.values()):.1f}th percentile "
                      f"(build {mb}). Threshold: below the 90th."},
         ]
+    elif hub.profile == "crop":
+        q = json.loads(hub.db.execute("SELECT qc FROM segmentation WHERE seg='cell'").fetchone()[0])
+        sh, nu = q["assigned_share"], q["n_units"]
+        checks += [
+            {"title": "All three segmentations count the same transcripts", "pass": bool(q["same_transcripts"]),
+             "text": f"{q['transcripts_read']:,} transcripts appear in both archives under the same IDs. Of the {q['gene_transcripts']:,} "
+                     f"quality-passed gene transcripts, the instrument's cells hold {sh['cell']:.0%}, their nuclei {sh['nucleus']:.0%} and "
+                     f"Proseg's cells {sh['proseg']:.0%}."},
+            {"title": "Proseg draws different cells, not the same cells renamed", "pass": bool(q["proseg_cell_in_one_instrument_cell"] < 0.9),
+             "text": f"Proseg finds {nu['proseg']:,} cells and the instrument {nu['cell']:,}. A Proseg cell shares a median "
+                     f"{q['proseg_cell_in_one_instrument_cell']:.0%} of its transcripts with its best-matching instrument cell, and "
+                     f"{q['changed_assignment']:,} transcripts are assigned by one and left out by the other. Threshold: below 90%."},
+            {"title": "Nucleus counts never exceed cell counts", "pass": bool(q["nucleus_within_cell"]),
+             "text": "For every cell and gene the nucleus-only count is at most the whole-cell count."},
+        ]
     else:
         qc = [json.loads(q) for (q,) in hub.db.execute("SELECT qc FROM segmentation WHERE seg='cell' AND section_id IN (SELECT section_id FROM section)").fetchall()]
         same = all(q.get("vendor_matrix_reproduced") for q in qc)
@@ -671,11 +818,10 @@ def annotation_agreement(hub, section_id, csv_path, tumour, reference, unassigne
     ann = pd.read_csv(csv_path)
     ann = pd.Series(ann["cell_type"].astype(str).values, index=ann["cells"].astype(str).str.replace(r"_\d+$", "", regex=True))
     lv = label_version or hub.p["primary"]["label"]
-    units = pd.read_parquet(hub.root / "units" / f"{section_id}.parquet")
-    pub = ann.reindex(units["barcode"].astype(str).values)
-    has, is_t, is_r = (pub.notna() & ~pub.isin(unassigned)).values, pub.isin(tumour).values, pub.isin(reference).values
     out = {}
     for seg in hub.p["segmentations"]:
+        pub = ann.reindex(hub.units(section_id, seg)["barcode"].astype(str).values)
+        has, is_t, is_r = (pub.notna() & ~pub.isin(unassigned)).values, pub.isin(tumour).values, pub.isin(reference).values
         reg = hub.regions(section_id, seg, lv)
         t, r = reg == "tumour", reg == "reference"
         out[seg] = {"n_tumour": int(t.sum()), "n_reference": int(r.sum()), "annotated": int(has.sum()),
@@ -692,7 +838,8 @@ def patient_level(hub, build_id):
     cohort = hub.cohort([i["patient_id"] for i in man["inputs"]])
     if len(cohort) < 3:
         return None, {"title": "Patients as the unit: not testable", "pass": None,
-                      "text": f"This cohort has {len(cohort)} patients, too few for any patient-level test. Every rank here is descriptive."}
+                      "text": f"This cohort has {len(cohort)} patient{'s' if len(cohort) != 1 else ''}, too few for any patient-level test. "
+                              "Every rank here is descriptive."}
     rk = hub.ranks(build_id).set_index("gene")
     seg, _, lv, _ = hub.primary(build_id)
     genes = rk.index.values
@@ -721,18 +868,26 @@ def patient_level(hub, build_id):
 
 
 def segmentation_comparison(hub, build_id):
-    """Rank of every gene under each segmentation, all else as in the build's primary variant."""
+    """Rank of every gene under each segmentation, all else as in the build's primary variant, and every pair compared."""
     segs = list(hub.p["segmentations"])
     if len(segs) < 2:
         return None
-    _, norm, lv, stat = hub.primary(build_id)
+    pseg, norm, lv, stat = hub.primary(build_id)
     r = {sg: hub.ranks(build_id, (sg, norm, lv, stat)).set_index("gene")["rank"] for sg in segs}
-    a, b = r[segs[0]], r[segs[1]].reindex(r[segs[0]].index)
+    idx = r[segs[0]].index
+    r = {sg: v.reindex(idx) for sg, v in r.items()}
     top_n = hub.man(build_id)["method"]["top_n"]
-    return {"build": build_id, "segs": segs, "top_n": int(top_n), "n_genes": int(len(a)),
-            "rho": float(ss.spearmanr(a, b).statistic), "top_overlap": int(len(set(a.index[a <= top_n]) & set(b.index[b <= top_n]))),
-            "moved10": int(((a - b).abs() > 10).sum()),
-            "ranks": {sg: r[sg].reindex(a.index) for sg in segs}}
+    order = [pseg] + [sg for sg in segs if sg != pseg]             # the primary segmentation is one side of the first pairs
+    pairs = []
+    for i, a in enumerate(order):
+        for b in order[i + 1:]:
+            x, y = (r[b], r[a]) if a == pseg else (r[a], r[b])     # the primary segmentation goes second (the vertical axis)
+            pairs.append({"a": x.name if False else (b if a == pseg else a), "b": a if a == pseg else b,
+                          "rho": float(ss.spearmanr(x, y).statistic),
+                          "top_overlap": int(((x <= top_n) & (y <= top_n)).sum()), "moved10": int(((x - y).abs() > 10).sum()),
+                          "moved20": int(((x - y).abs() > 20).sum())})
+    return {"build": build_id, "segs": segs, "top_n": int(top_n), "n_genes": int(len(idx)), "pairs": pairs, "ranks": r,
+            "top_all": int(np.all([v <= top_n for v in r.values()], axis=0).sum())}
 
 
 def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, patient=None, table_build=None, extra=None, max_units=10000):
@@ -772,12 +927,20 @@ def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, p
     since = {pid: 1 + min(i for i, b in enumerate(build_ids) if pid in {x["patient_id"] for x in mans[b]["inputs"]}) for pid in cohort.patient_id}
     cohort = cohort.assign(since=cohort.patient_id.map(since)).sort_values(["since", "source_patient_id"]).reset_index(drop=True)
     st = hub.surface_table()
+    nt = hub.normal_table()
+
+    def normal_of(g):
+        if nt is None or g not in nt.index:
+            return None
+        v = nt.loc[g].sort_values(ascending=False)
+        return {"n": int(v.notna().sum()), "n_expr": int((v >= NORMAL_TPM).sum()), "top": [[k, round(float(x), 1)] for k, x in v.head(8).items()],
+                "breast": None if "Breast_Mammary_Tissue" not in v else round(float(v["Breast_Mammary_Tissue"]), 1)}
     patients, expr, eff = [], {}, {}
     code = {"tumour": "t", "reference": "r", "excluded": "x"}
     rng = np.random.default_rng(0)
     for row in cohort.itertuples():
         inputs = json.loads(row.inputs)
-        units = pd.read_parquet(hub.root / "units" / f"{row.section_id}.parquet")
+        units = hub.units(row.section_id, seg)
         reg = hub.regions(row.section_id, seg, lv)
         pick = np.arange(len(units)) if len(units) <= max_units else np.sort(rng.choice(len(units), max_units, replace=False))
         if "image" in inputs:                    # Visium: low-resolution H&E, unit positions in its pixels
@@ -789,7 +952,8 @@ def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, p
         else:                                    # Xenium: cell centroids in micrometres, scaled to a 600-pixel-wide frame
             sc = 600.0 / (units.x.max() - units.x.min())
             x, y = (units.x.values - units.x.min()) * sc, (units.y.values - units.y.min()) * sc
-            w, h, img, radius = 600, int(np.ceil(y.max())) + 1, None, 1.3
+            w, h, img = 600, int(np.ceil(y.max())) + 1, None
+            radius = round(float(np.clip(0.42 * np.sqrt(w * h / len(pick)), 1.3, 6.0)), 2)
         patients.append({"patient_id": row.patient_id, "source_id": row.source_patient_id, "subtype": row.subtype, "section_id": row.section_id,
                          "since": int(row.since), "n_units": int(len(units)), "n_shown": int(len(pick)), "n_tumour": int((reg == "tumour").sum()),
                          "n_reference": int((reg == "reference").sum()), "inputs": {k: v[:12] for k, v in inputs.items()}, "w": int(w), "h": int(h),
@@ -806,7 +970,7 @@ def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, p
     for j, g in enumerate(genes):
         vmax = max(0.5, float(np.percentile(np.concatenate([expr[p][:, j] for p in expr]), 99.5)))
         t = {"gene": g, "group": group[g], "watch": watch.get(g), "expr_max": vmax,
-             "surface_n": int(st.n_db_surface[g]) if g in st.index else None,
+             "surface_n": int(st.n_db_surface[g]) if g in st.index else None, "normal": normal_of(g),
              "primary": [None if g not in rob[b][0].index else int(rob[b][0].primary_rank[g]) for b in build_ids],
              "n_top": [None if g not in rob[b][0].index else int(rob[b][0].n_top[g]) for b in build_ids],
              "ranks": [[None if g not in rob[b][1].index else int(rob[b][1].loc[g, "|".join(v)]) for v in variants] for b in build_ids],
@@ -830,12 +994,14 @@ def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, p
                                         for k, v in hub.p["label_versions"].items()],
                      "segmentations": [{"id": k, "short": hub.p["seg_short"][k], "desc": v} for k, v in hub.p["segmentations"].items()],
                      "lineage_inputs": hub.p["lineage_inputs"], "surface_min_databases": PARAMS["surface_min_databases"],
-                     "markers": MARKERS if hub.profile == "xenium" else None, "table_build": build_ids.index(table_build)},
+                     "markers": MARKERS if hub.p["unit"] == "cell" else None, "table_build": build_ids.index(table_build),
+                     "normal": hub.normal_meta()},
             "variants": [{"seg": sg, "norm": n, "label": l, "stat": s, "primary": (sg, n, l, s) == (seg, norm, lv, stat)} for sg, n, l, s in variants],
             "builds": builds, "patients": patients, "targets": targets, "checks": checks or [],
             "genes": {"names": [str(g) for g in names],
                       "r": [[None if pd.isna(v) else int(v) for v in rob[b][0].primary_rank.reindex(names)] for b in build_ids],
-                      "surface": [int(st.n_db_surface[g]) if g in st.index else -1 for g in names]},
+                      "surface": [int(st.n_db_surface[g]) if g in st.index else -1 for g in names],
+                      "normal": None if nt is None else [int((nt.loc[g] >= NORMAL_TPM).sum()) if g in nt.index else -1 for g in names]},
             "volcano": None, "segcompare": None}
     if patient is not None:                      # the patient-level test for every tested gene (the page's volcano)
         pos = {g: i for i, g in enumerate(names)}
@@ -845,8 +1011,8 @@ def export_cohort(hub, build_ids, out_dir, watch=None, n_list=15, checks=None, p
                            "min_adj": float(pt["adj.P.Val"].min()), "n_sig": int((pt["adj.P.Val"] < 0.05).sum()), "n_patients": int(len(cohort))}
     sc = segmentation_comparison(hub, table_build)
     if sc is not None:
-        data["segcompare"] = {"segs": sc["segs"], "top_n": sc["top_n"], "rho": sc["rho"], "top_overlap": sc["top_overlap"], "n_genes": sc["n_genes"],
-                              "build": build_ids.index(table_build), "moved10": sc["moved10"],
+        data["segcompare"] = {"segs": sc["segs"], "top_n": sc["top_n"], "n_genes": sc["n_genes"], "build": build_ids.index(table_build),
+                              "pairs": sc["pairs"], "top_all": sc["top_all"],
                               "ranks": {sg: [None if pd.isna(v) else int(v) for v in sc["ranks"][sg].reindex(names)] for sg in sc["segs"]}}
     if extra:
         data.update(extra)
@@ -869,6 +1035,9 @@ def rank_table(hub, build_ids, table_build):
     out[f"variants_in_top{n}_build{k}"], out[f"best_rank_build{k}"] = rob.n_top, rob.best_rank
     out[f"median_rank_build{k}"], out[f"worst_rank_build{k}"] = rob.median_rank, rob.worst_rank
     out["surface_databases_of_5"] = hub.surface_table().n_db_surface.reindex(out.index).astype("Int64")
+    nt, meta = hub.normal_table(), hub.normal_meta()
+    if nt is not None:
+        out[f"normal_tissues_at_{NORMAL_TPM:g}tpm_of_{meta['n_tissues']}"] = (nt >= NORMAL_TPM).sum(axis=1).reindex(out.index).astype("Int64")
     sc = segmentation_comparison(hub, table_build)
     if sc is not None:
         for sg in sc["segs"]:
@@ -877,13 +1046,13 @@ def rank_table(hub, build_ids, table_build):
 
 
 def write_records(runs, tables_dir, lineage_dir):
-    """Rank tables and lineage records. runs = {name: (hub, build_ids, file name of the rank table)}."""
+    """Rank tables and lineage records. runs = {name: (hub, build_ids, last all-genes build, file name of the rank table)}."""
     tables_dir, lineage_dir = pathlib.Path(tables_dir), pathlib.Path(lineage_dir)
     tables_dir.mkdir(parents=True, exist_ok=True)
     lineage_dir.mkdir(parents=True, exist_ok=True)
     manifests, raws = {}, []
-    for name, (hub, build_ids, fname) in runs.items():
-        rank_table(hub, build_ids, build_ids[2]).to_csv(tables_dir / fname)
+    for name, (hub, build_ids, table_build, fname) in runs.items():
+        rank_table(hub, build_ids, table_build).to_csv(tables_dir / fname)
         bd = hub.db.execute("SELECT build_id, created_at, config, n_patients, n_genes, cache_misses AS computed, cache_hits AS reused, "
                             "seconds AS secs, code_sha, note, manifest FROM build ORDER BY created_at").df()
         manifests[name] = [{"build_id": r.build_id, "created_at": str(r.created_at), "config": r.config, "n_patients": int(r.n_patients),
@@ -897,15 +1066,38 @@ def write_records(runs, tables_dir, lineage_dir):
     return manifests
 
 
+APPROVED_ADC_ANTIGENS = ["ERBB2", "TACSTD2", "NECTIN4", "F3", "FOLR1"]     # the approved entries of WATCHLIST
+
+
+def normal_note(hub, surface_build, max_tissues=5):
+    """What a strict normal-tissue filter would do to approved targets and to the surface-only top list. None without a normal table."""
+    nt, meta = hub.normal_table(), hub.normal_meta()
+    if nt is None:
+        return None
+    n_expr = (nt >= NORMAL_TPM).sum(axis=1)
+    known = [g for g in APPROVED_ADC_ANTIGENS if g in n_expr.index]
+    top_n = hub.man(surface_build)["method"]["top_n"]
+    top = [g for g in hub.ranks(surface_build).gene.head(top_n) if g in n_expr.index]
+    return {"title": "A strict normal-tissue filter would remove approved targets", "pass": None,
+            "text": f"GTEx ({meta['release']}) median expression reaches {NORMAL_TPM:g} TPM in "
+                    + ", ".join(f"{int(n_expr[g])} of {meta['n_tissues']} normal tissues for {g}" if i == 0 else f"{int(n_expr[g])} for {g}"
+                                for i, g in enumerate(known))
+                    + f". A filter that allowed at most {max_tissues} such tissues would remove {int((n_expr[known] > max_tissues).sum())} of these "
+                    f"{len(known)} antigens of approved antibody-drug conjugates, and {int((n_expr[top] > max_tissues).sum())} of the {len(top)} "
+                    f"top-ranked surface proteins of build {surface_build}. Normal-tissue expression is therefore shown as a column and not used as a filter."}
+
+
 def log_checks(checks, log):
     for c in checks:
         log(("LIMIT " if c["pass"] is None else "PASS  " if c["pass"] else "FAIL  ") + c["title"] + " -- " + c["text"])
 
 
-def run_visium(hub_dir, raw, surface_tsv, out_dir, log=print):
+def run_visium(hub_dir, raw, surface_tsv, out_dir, normal_tsv=None, log=print):
     """Spot cohort: two data arrivals, two method releases, four builds."""
     hub = Hub(hub_dir, "visium")
     hub.load_surface(surface_tsv, log=log)
+    if normal_tsv:
+        hub.load_normal(normal_tsv, log=log)
     for s in ("CID4290", "CID4465", "CID44971", "CID4535"):
         hub.ingest_visium(raw, s, log=log)
     b1 = hub.build("1.0", note="arrival 1: four patients", log=log)
@@ -922,16 +1114,18 @@ def run_visium(hub_dir, raw, surface_tsv, out_dir, log=print):
                    "text": f"Build {b4} ranks {len(r4):,} genes that at least {PARAMS['surface_min_databases']} of 5 surface-protein databases list. "
                            f"{', '.join(keep)} are in; {', '.join(drop)} are out."})
     patient, limit = patient_level(hub, b3)
-    checks.append(limit)
+    checks += [c for c in (normal_note(hub, b4), limit) if c]
     log_checks(checks, log)
     data = export_cohort(hub, [b1, b2, b3, b4], out_dir, checks=checks, patient=patient, table_build=b3)
     return hub, [b1, b2, b3, b4], data
 
 
-def run_xenium(hub_dir, raw, surface_tsv, out_dir, log=print):
+def run_xenium(hub_dir, raw, surface_tsv, out_dir, normal_tsv=None, log=print):
     """Single-cell cohort: two data arrivals, then the primary segmentation changes, then the surface filter."""
     hub = Hub(hub_dir, "xenium")
     hub.load_surface(surface_tsv, log=log)
+    if normal_tsv:
+        hub.load_normal(normal_tsv, log=log)
     s1 = hub.ingest_xenium(raw, "Xenium_hbreast_sample1", "Sample1", "ER+/HER2+/PR-", log=log)
     b1 = hub.build("1.0", note="arrival 1: one patient, cell segmentation", log=log)
     hub.ingest_xenium(raw, "Xenium_hbreast_sample2", "Sample2", "ER-/HER2+/PR-", log=log)
@@ -953,20 +1147,40 @@ def run_xenium(hub_dir, raw, surface_tsv, out_dir, log=print):
                               f"{ag[sg]['reference_precision']:.1%}" for sg in ag) + " are annotated immune, fibroblast, smooth muscle, adipocyte or myoepithelial. "
                           "Cells the annotation leaves unassigned are not counted. Threshold: 90%."})
     _, limit = patient_level(hub, b3)
-    checks.append(limit)
+    checks += [c for c in (normal_note(hub, b4), limit) if c]
     log_checks(checks, log)
     data = export_cohort(hub, [b1, b2, b3, b4], out_dir, checks=checks, table_build=b3, extra=extra)
     return hub, [b1, b2, b3, b4], data
 
 
+def run_crop(hub_dir, raw, surface_tsv, out_dir, normal_tsv=None, log=print):
+    """Independent segmentation: one crop, the instrument's cells first, then Proseg's cells as primary, then the surface filter."""
+    hub = Hub(hub_dir, "crop")
+    hub.load_surface(surface_tsv, log=log)
+    if normal_tsv:
+        hub.load_normal(normal_tsv, log=log)
+    hub.ingest_crop(raw, log=log)
+    b1 = hub.build("1.0", note="first build: the instrument's cells", log=log)
+    b2 = hub.build("1.1", note="method release 1.1: Proseg's cells", log=log)
+    b3 = hub.build("1.2", note="method release 1.2: surface proteins only", log=log)
+    checks = selftest(hub, b2)
+    _, limit = patient_level(hub, b2)
+    checks += [c for c in (normal_note(hub, b3), limit) if c]
+    log_checks(checks, log)
+    data = export_cohort(hub, [b1, b2, b3], out_dir, checks=checks, table_build=b2)
+    return hub, [b1, b2, b3], data
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--hub", required=True, help="folder for the two hubs (created)")
+    ap.add_argument("--hub", required=True, help="folder for the hubs, one per cohort (created)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    e = sub.add_parser("demo", help="run both cohorts and write the page data")
+    e = sub.add_parser("demo", help="run the cohorts and write the page data")
     e.add_argument("--visium", required=True, help="folder with the unpacked Zenodo 4739739 archives")
     e.add_argument("--xenium", required=True, help="folder Xenium_human_breast_samples from Zenodo 18149456")
+    e.add_argument("--crop", help="optional: folder with xenium_breast_crop.zarr.zip and proseg_breast_crop.zarr.zip from Zenodo 24906910")
     e.add_argument("--surface", required=True, help="triage-runs-genome-with-reasoning.tsv from Zenodo 24853723")
+    e.add_argument("--normal", help="optional: table of normal-tissue expression with columns gene, tissue, median_tpm (tab-separated)")
     e.add_argument("--out", default="docs", help="folder for the page data (data.js and tissue thumbnails)")
     e.add_argument("--tables", default="results"); e.add_argument("--lineage", default="lineage")
     d = sub.add_parser("top", help="top genes of a build")
@@ -976,11 +1190,16 @@ def main(argv=None):
     args = ap.parse_args(argv)
     root = pathlib.Path(args.hub)
     if args.cmd == "demo":
-        vh, vb, v = run_visium(root / "visium", args.visium, args.surface, args.out)
-        xh, xb, x = run_xenium(root / "xenium", args.xenium, args.surface, args.out)
-        write_page_data([v, x], args.out)
-        write_records({"spot_cohort": (vh, vb, "target_ranks.csv"), "single_cell_cohort": (xh, xb, "target_ranks_single_cell.csv")},
-                      args.tables, args.lineage)
+        vh, vb, v = run_visium(root / "visium", args.visium, args.surface, args.out, args.normal)
+        xh, xb, x = run_xenium(root / "xenium", args.xenium, args.surface, args.out, args.normal)
+        pages = [v, x]
+        runs = {"spot_cohort": (vh, vb, vb[2], "target_ranks.csv"), "single_cell_cohort": (xh, xb, xb[2], "target_ranks_single_cell.csv")}
+        if args.crop:
+            ch, cb, c = run_crop(root / "crop", args.crop, args.surface, args.out, args.normal)
+            pages.append(c)
+            runs["independent_segmentation"] = (ch, cb, cb[1], "target_ranks_independent_segmentation.csv")
+        write_page_data(pages, args.out)
+        write_records(runs, args.tables, args.lineage)
     elif args.cmd == "top":
         print(Hub(root / args.profile, args.profile).robustness(args.build)[0].head(args.n).to_string())
     elif args.cmd == "explain":

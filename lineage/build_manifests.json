@@ -2,14 +2,14 @@
  "spot_cohort": [
   {
    "build_id": "B-67F0BD8F",
-   "created_at": "2026-12-23 15:43:43.710509",
+   "created_at": "2026-12-23 16:32:48.683644",
    "config": "1.0",
    "n_patients": 4,
    "n_genes": 13740,
    "computed": 24,
    "reused": 0,
-   "secs": 30.3,
-   "code_sha": "16c8ea97dc89",
+   "secs": 30.6,
+   "code_sha": "94b6fd4db053",
    "note": "arrival 1: four patients",
    "manifest": {
     "inputs": [
@@ -110,19 +110,19 @@
     },
     "cohort_sha": "e591878887e5",
     "method_sha": "2a377a8c33f8",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-1813AD3C",
-   "created_at": "2026-12-23 15:44:23.383425",
+   "created_at": "2026-12-23 16:33:27.310886",
    "config": "1.0",
    "n_patients": 6,
    "n_genes": 13866,
    "computed": 12,
    "reused": 24,
-   "secs": 35.2,
-   "code_sha": "16c8ea97dc89",
+   "secs": 34.6,
+   "code_sha": "94b6fd4db053",
    "note": "arrival 2: six patients",
    "manifest": {
     "inputs": [
@@ -249,19 +249,19 @@
     },
     "cohort_sha": "4ed3f3b2b542",
     "method_sha": "2a377a8c33f8",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-257CD40A",
-   "created_at": "2026-12-23 15:44:24.013061",
+   "created_at": "2026-12-23 16:33:27.943872",
    "config": "1.1",
    "n_patients": 6,
    "n_genes": 13866,
    "computed": 0,
    "reused": 36,
    "secs": 0.6,
-   "code_sha": "16c8ea97dc89",
+   "code_sha": "94b6fd4db053",
    "note": "method release 1.1: median across patients",
    "manifest": {
     "inputs": [
@@ -388,19 +388,19 @@
     },
     "cohort_sha": "4ed3f3b2b542",
     "method_sha": "f47447bb134c",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-F63F794F",
-   "created_at": "2026-12-23 15:44:24.465197",
+   "created_at": "2026-12-23 16:33:28.378993",
    "config": "1.2",
    "n_patients": 6,
    "n_genes": 1013,
    "computed": 0,
    "reused": 36,
    "secs": 0.4,
-   "code_sha": "16c8ea97dc89",
+   "code_sha": "94b6fd4db053",
    "note": "method release 1.2: surface proteins only",
    "manifest": {
     "inputs": [
@@ -528,19 +528,19 @@
     },
     "cohort_sha": "4ed3f3b2b542",
     "method_sha": "5365d7fc3f7d",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-E1B2CBAB",
-   "created_at": "2026-12-23 15:44:37.897204",
+   "created_at": "2026-12-23 16:33:41.202784",
    "config": "1.1",
    "n_patients": 4,
    "n_genes": 13740,
    "computed": 0,
    "reused": 24,
-   "secs": 0.5,
-   "code_sha": "16c8ea97dc89",
+   "secs": 0.4,
+   "code_sha": "94b6fd4db053",
    "note": "counterfactual: data of B-67F0BD8F, method of B-257CD40A",
    "manifest": {
     "inputs": [
@@ -641,21 +641,21 @@
     },
     "cohort_sha": "e591878887e5",
     "method_sha": "f47447bb134c",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   }
  ],
  "single_cell_cohort": [
   {
    "build_id": "B-8CDAA4D7",
-   "created_at": "2026-12-23 15:45:33.645916",
+   "created_at": "2026-12-23 16:35:02.473843",
    "config": "1.0",
    "n_patients": 1,
    "n_genes": 263,
    "computed": 8,
    "reused": 0,
-   "secs": 16.2,
-   "code_sha": "16c8ea97dc89",
+   "secs": 15.6,
+   "code_sha": "94b6fd4db053",
    "note": "arrival 1: one patient, cell segmentation",
    "manifest": {
     "inputs": [
@@ -734,19 +734,19 @@
     },
     "cohort_sha": "af6bdf0ad315",
     "method_sha": "f39497adb9cd",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-D294019A",
-   "created_at": "2026-12-23 15:46:06.998293",
+   "created_at": "2026-12-23 16:35:45.949326",
    "config": "1.0",
    "n_patients": 2,
    "n_genes": 253,
    "computed": 8,
    "reused": 8,
-   "secs": 12.6,
-   "code_sha": "16c8ea97dc89",
+   "secs": 11.3,
+   "code_sha": "94b6fd4db053",
    "note": "arrival 2: two patients",
    "manifest": {
     "inputs": [
@@ -836,19 +836,19 @@
     },
     "cohort_sha": "168620fe81ee",
     "method_sha": "f39497adb9cd",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-38D2F37F",
-   "created_at": "2026-12-23 15:46:07.086210",
+   "created_at": "2026-12-23 16:35:46.028672",
    "config": "1.1",
    "n_patients": 2,
    "n_genes": 253,
    "computed": 0,
    "reused": 16,
    "secs": 0.1,
-   "code_sha": "16c8ea97dc89",
+   "code_sha": "94b6fd4db053",
    "note": "method release 1.1: nucleus-only counts",
    "manifest": {
     "inputs": [
@@ -938,19 +938,19 @@
     },
     "cohort_sha": "168620fe81ee",
     "method_sha": "62ed68b6e51e",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-0786A721",
-   "created_at": "2026-12-23 15:46:07.217260",
+   "created_at": "2026-12-23 16:35:46.132739",
    "config": "1.2",
    "n_patients": 2,
    "n_genes": 62,
    "computed": 0,
    "reused": 16,
    "secs": 0.1,
-   "code_sha": "16c8ea97dc89",
+   "code_sha": "94b6fd4db053",
    "note": "method release 1.2: surface proteins only",
    "manifest": {
     "inputs": [
@@ -1041,19 +1041,19 @@
     },
     "cohort_sha": "168620fe81ee",
     "method_sha": "fed154fbd07e",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
    }
   },
   {
    "build_id": "B-CDE7CC43",
-   "created_at": "2026-12-23 15:46:12.445392",
+   "created_at": "2026-12-23 16:35:51.595895",
    "config": "1.1",
    "n_patients": 1,
    "n_genes": 263,
    "computed": 0,
    "reused": 8,
    "secs": 0.1,
-   "code_sha": "16c8ea97dc89",
+   "code_sha": "94b6fd4db053",
    "note": "counterfactual: data of B-8CDAA4D7, method of B-38D2F37F",
    "manifest": {
     "inputs": [
@@ -1132,7 +1132,277 @@
     },
     "cohort_sha": "af6bdf0ad315",
     "method_sha": "62ed68b6e51e",
-    "code_sha": "16c8ea97dc89"
+    "code_sha": "94b6fd4db053"
+   }
+  }
+ ],
+ "independent_segmentation": [
+  {
+   "build_id": "B-0CDDB0E4",
+   "created_at": "2026-12-23 16:35:54.105875",
+   "config": "1.0",
+   "n_patients": 1,
+   "n_genes": 188,
+   "computed": 12,
+   "reused": 0,
+   "secs": 0.6,
+   "code_sha": "94b6fd4db053",
+   "note": "first build: the instrument's cells",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0583C3BC",
+      "section_id": "SE-A368B805",
+      "inputs": {
+       "proseg_archive": "013d0378d4657836394cdb02b7393b90c3d33da849aebb5605d581ab284a4be7",
+       "xenium_archive": "d9bddc18fdd00da89cfaf3108c059af899a95bd08cfc03be9929bbfe07cf0f51"
+      }
+     }
+    ],
+    "method": {
+     "profile": "crop",
+     "config": "1.0",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "cell",
+     "top_n": 20,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus",
+      "proseg"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "cell"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ]
+    },
+    "cohort_sha": "e6bf4567c6f2",
+    "method_sha": "dcdc92e3f90a",
+    "code_sha": "94b6fd4db053"
+   }
+  },
+  {
+   "build_id": "B-58850207",
+   "created_at": "2026-12-23 16:35:54.189632",
+   "config": "1.1",
+   "n_patients": 1,
+   "n_genes": 188,
+   "computed": 0,
+   "reused": 12,
+   "secs": 0.1,
+   "code_sha": "94b6fd4db053",
+   "note": "method release 1.1: Proseg's cells",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0583C3BC",
+      "section_id": "SE-A368B805",
+      "inputs": {
+       "proseg_archive": "013d0378d4657836394cdb02b7393b90c3d33da849aebb5605d581ab284a4be7",
+       "xenium_archive": "d9bddc18fdd00da89cfaf3108c059af899a95bd08cfc03be9929bbfe07cf0f51"
+      }
+     }
+    ],
+    "method": {
+     "profile": "crop",
+     "config": "1.1",
+     "aggregate": "mean",
+     "universe": "all",
+     "primary_seg": "proseg",
+     "top_n": 20,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus",
+      "proseg"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "proseg"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ]
+    },
+    "cohort_sha": "e6bf4567c6f2",
+    "method_sha": "1b2b011001ad",
+    "code_sha": "94b6fd4db053"
+   }
+  },
+  {
+   "build_id": "B-E4B9E371",
+   "created_at": "2026-12-23 16:35:54.290000",
+   "config": "1.2",
+   "n_patients": 1,
+   "n_genes": 38,
+   "computed": 0,
+   "reused": 12,
+   "secs": 0.1,
+   "code_sha": "94b6fd4db053",
+   "note": "method release 1.2: surface proteins only",
+   "manifest": {
+    "inputs": [
+     {
+      "patient_id": "PT-0583C3BC",
+      "section_id": "SE-A368B805",
+      "inputs": {
+       "proseg_archive": "013d0378d4657836394cdb02b7393b90c3d33da849aebb5605d581ab284a4be7",
+       "xenium_archive": "d9bddc18fdd00da89cfaf3108c059af899a95bd08cfc03be9929bbfe07cf0f51"
+      }
+     }
+    ],
+    "method": {
+     "profile": "crop",
+     "config": "1.2",
+     "aggregate": "mean",
+     "universe": "surface",
+     "primary_seg": "proseg",
+     "top_n": 10,
+     "params": {
+      "min_compute_detect": 0.01,
+      "min_units_per_group": 20,
+      "exclude_gene_regex": "^(?:MT-|RP[SL]\\d)",
+      "pearson_theta": 100.0,
+      "surface_min_databases": 3,
+      "transcript_min_qv": 20
+     },
+     "min_detect_frac": 0.02,
+     "effect_code": "effects-1",
+     "segment_code": "segment-1",
+     "segmentations": [
+      "cell",
+      "nucleus",
+      "proseg"
+     ],
+     "label_rules": {
+      "markers_strict": "40f4bac90be1",
+      "markers_lenient": "49da69e8c9e6"
+     },
+     "norms": [
+      "logcp10k",
+      "pearson"
+     ],
+     "stats": [
+      "auc",
+      "meandiff"
+     ],
+     "primary": {
+      "norm": "logcp10k",
+      "label": "markers_strict",
+      "stat": "auc",
+      "seg": "proseg"
+     },
+     "exclude_genes": [
+      "EPCAM",
+      "KRT8",
+      "KRT7",
+      "CDH1",
+      "LUM",
+      "POSTN",
+      "PDGFRB",
+      "PDGFRA",
+      "PTPRC",
+      "CD3E",
+      "CD68",
+      "MS4A1",
+      "PECAM1",
+      "VWF",
+      "KRT5",
+      "KRT14",
+      "MYH11",
+      "ACTA2"
+     ],
+     "surface_list_sha": "36507226f963"
+    },
+    "cohort_sha": "e6bf4567c6f2",
+    "method_sha": "6ca41dd211a5",
+    "code_sha": "94b6fd4db053"
    }
   }
  ]
