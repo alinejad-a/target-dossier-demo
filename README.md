@@ -292,7 +292,11 @@ Of the single-cell top 20 (build 3), 17 hold under all 16 variants.
 - Lazic, "SegTraQ tutorial data": a crop of a Xenium human breast cancer section (GEO GSM9509160, Bilous et al.) with a Proseg 3.2.0
   segmentation. Zenodo, doi:10.5281/zenodo.24906910, CC-BY-4.0.
 - Carlson and Smallegan, "The accessible human surfaceome", release 1.4.0. Zenodo, doi:10.5281/zenodo.24853723, CC0.
-- GTEx Portal, release `gtex_v8`, median gene expression by tissue. The GTEx licence and the acknowledgement it asks for
-  are at https://www.gtexportal.org/home/license.
+- GTEx Portal, release `gtex_v8` (GTEx Analysis Release V8), median gene expression by tissue. It is used only as
+  normal-tissue context; no rank uses it.
+  The data used for the analyses described in this manuscript were obtained from: the GTEx Portal on 12/23/26.
+  The values shown on the page and stored in `docs/data.js` do not reflect the most current data available from the
+  GTEx Portal: newer releases have been published since V8.
+  The GTEx Portal has not endorsed this project. Licence: https://www.gtexportal.org/home/license.
 
 No raw data is included here. The page holds derived values only.
