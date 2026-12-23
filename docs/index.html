@@ -22,10 +22,19 @@ button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--method);outline-offset:2px}
 .eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .num{font-variant-numeric:tabular-nums}
+/* first visit: the header shows at once, the rest waits for data.js behind a spinner */
+#loading{display:none}
+body.loading main,body.loading footer{display:none}
+body.loading #loading{display:flex;flex-direction:column;align-items:center;gap:8px;padding:72px 20px 110px;text-align:center}
+#loading .spin{width:34px;height:34px;margin-bottom:8px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--good);animation:spin .9s linear infinite}
+#loading b{font:600 17px/1.3 var(--display)}
+#loading span{color:var(--muted);max-width:46ch}
+#loading.failed .spin{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
+<body class="loading">
 
 <style>
 .top{padding:28px clamp(16px,4vw,40px) 20px;border-bottom:1px solid var(--line)}
@@ -55,6 +64,12 @@ button{font:inherit;color:inherit}
   <p id="lead2" style="margin-top:8px"></p>
   <div class="builds" id="builds"></div>
 </header>
+
+<div id="loading" role="status" aria-live="polite">
+  <div class="spin" aria-hidden="true"></div>
+  <b>Loading the dossier data</b>
+  <span>Results for three cohorts, about 1.3 MB. A first visit takes a few seconds.<noscript> This page needs JavaScript to draw them.</noscript></span>
+</div>
 
 <style>
 .wrap{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:24px;padding:24px clamp(16px,4vw,40px) 48px;align-items:start}
@@ -155,7 +170,9 @@ footer p{max-width:90ch;margin:0 0 8px}
 <script src="data.js"></script>
 <script>
 (function(){
-const ALL=window.DOSSIER&&window.DOSSIER.cohorts; if(!ALL){document.getElementById('dossier').textContent='data.js did not load.';return;}
+const LD=document.getElementById('loading');
+const ALL=window.DOSSIER&&window.DOSSIER.cohorts; if(!ALL){LD.classList.add('failed'); LD.querySelector('b').textContent='The data did not load'; LD.querySelector('span').textContent='Check your connection and reload the page.'; return;}
+document.body.classList.remove('loading'); /* before the first render: charts measure their own width */
 const $=(s,r=document)=>r.querySelector(s), el=(t,c,h)=>{const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e;};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>n==null?'n/a':Number(n).toLocaleString('en-US');
