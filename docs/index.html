@@ -35,7 +35,9 @@ button{font:inherit;color:inherit}
 .tabs button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;text-align:left;line-height:1.25}
 .tabs button b{display:block;font:600 15px var(--display)} .tabs button span{font-size:12.5px;color:var(--muted)}
 .tabs button[aria-pressed="true"]{border-color:var(--good)} .tabs button[aria-pressed="true"] b{color:var(--good)}
-.builds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}
+.builds{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:12px;margin-top:16px}
+@media (max-width:940px){.builds{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.builds{grid-template-columns:minmax(0,1fr)}}
 .build{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;position:relative}
 .build.latest{border-color:var(--good)}
 .build h3{font-size:16px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
@@ -77,11 +79,12 @@ button{font:inherit;color:inherit}
 <style>
 .d-head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:6px}
 .d-head h2{font-size:clamp(30px,4vw,44px);line-height:1;font-family:var(--mono);font-weight:500}
-.hist{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end;margin:14px 0 0;font:600 26px/1.1 var(--display)}
-.hist small{display:block;font:400 12px/1.6 var(--mono);color:var(--muted)}
+.hist{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end;margin:14px 0 0;font:600 26px/1.1 var(--display)}
+.hist small{display:block;font:400 12px/1.45 var(--mono);color:var(--muted);margin-bottom:3px}
 .hist i{font-style:normal;color:var(--muted)}
 .hist .nr{font:500 16px/1.7 var(--body);color:var(--muted)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0 6px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 6px}
+@media (max-width:1180px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .tile b{display:block;font:600 28px/1.1 var(--display)} .tile span{color:var(--muted);font-size:13px}
 section.blk{margin-top:28px}
@@ -178,7 +181,7 @@ function load(key){
   $('#tabs').innerHTML=ALL.map(c=>`<button type="button" data-k="${c.key}" aria-pressed="${c.key===D.key}"><b>${esc(c.title)}</b><span>${c.patients.length} patients, ${esc(c.assay)}${c.meta.segmentations.length>1?', '+c.meta.segmentations.length+' segmentations':''}</span></button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=ALL.find(x=>x.key===b.dataset.k); location.hash=PREFIX[c.key]+(c.targets.some(t=>t.gene==='ERBB2')?'ERBB2':c.targets[0].gene);});
   /* builds strip */
-  $('#builds').innerHTML='';
+  $('#builds').innerHTML=''; $('#builds').style.setProperty('--n',B.length);
   B.forEach((b,i)=>{const c=el('div','build'+(i===last?' latest':''));
     const cause=i===0?'<span class="chip quiet">first build</span>':`<span class="chip ${b.cause}">${b.cause} changed</span>`;
     const meth=`release ${esc(b.config)}: ${esc(b.aggregate)} across patients${SEGS.length>1?', '+esc(segShort(b.primary_seg)).toLowerCase():''}${b.universe==='surface'?', surface proteins only':''}`;
@@ -241,7 +244,7 @@ function show(gene){
   let bi=last; while(bi>0&&t.primary[bi]==null) bi--;            /* the newest build that ranks this gene */
   const b=B[bi], N=b.top_n, k=t.n_top[bi]??0, rk=t.primary[bi], NV=V.length, dropped=bi<last;
   const verdict=dropped?['quiet',`not ranked in build ${last+1}: not a surface protein`]:k>=Math.ceil(NV*.8)?['good',`holds: top ${N} in ${k} of ${NV} variants`]:k>=Math.ceil(NV/3)?['data',`depends on the pipeline: ${k} of ${NV}`]:k>=1?['bad',`fragile: top ${N} in ${k} of ${NV} variants`]:['quiet',`not in the top ${N} under any variant`];
-  const hist=t.primary.map((x,i)=>`<span><small>build ${i+1}, of ${fmt(B[i].n_genes)}</small>${x==null?'<span class="nr">not ranked</span>':'#'+fmt(x)}</span>`).join('<i>&rarr;</i>');
+  const hist=t.primary.map((x,i)=>`<span><small>build ${i+1}<br>of ${fmt(B[i].n_genes)}</small>${x==null?'<span class="nr">not ranked</span>':'#'+fmt(x)}</span>`).join('<i>&rarr;</i>');
   const rr=t.ranks[bi].filter(x=>x!=null), best=rr.length?Math.min(...rr):null, worst=rr.length?Math.max(...rr):null;
   const score=UNIT==='spot'?'is the gene higher in pathologist-marked tumour spots than in reference tissue of the same section, per patient, then combined across patients.':'is the gene higher in tumour cells than in stromal and immune cells of the same section, per patient, then combined across patients.';
   const surf=t.surface_n==null?'':` Surface protein according to ${t.surface_n} of 5 databases${t.surface_n>=D.meta.surface_min_databases?'':' (below the '+D.meta.surface_min_databases+' needed for the surface filter)'}.`;
