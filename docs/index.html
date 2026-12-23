@@ -169,6 +169,12 @@ let D,B,last,TOP,V,PI,P,LAB,SEGS,UNIT,VO,G,GI,VI,VG,HAS,SC,imgs={};
 let current=null, mode='expr', VS=null, vP=1.301, vF=0, gQ='', gN=25, vDrag=false, sSort='rank', sPair=0;
 const href=g=>'#'+PREFIX[D.key]+g;
 const segShort=id=>(SEGS.find(s=>s.id===id)||{short:id}).short;
+const changeText=(a,b)=>{const out=[];
+  if(a.aggregate!==b.aggregate) out.push(`${a.aggregate} to ${b.aggregate} across patients`);
+  if(a.primary_seg!==b.primary_seg) out.push(`primary segmentation: ${segL(a.primary_seg)} to ${segL(b.primary_seg)}`);
+  if(a.universe!==b.universe) out.push(`gene universe: ${a.universe==='all'?'all genes':'surface proteins only'} to ${b.universe==='all'?'all genes':'surface proteins only'}`);
+  if(a.top_n!==b.top_n) out.push(`top list: ${a.top_n} to ${b.top_n} genes`);
+  return out.length?out.join('; '):b.change;};
 const segL=id=>{const x=segShort(id); return id==='proseg'?x:x.toLowerCase();};
 const byRank=(a,b)=>(a.primary[last]??1e9)-(b.primary[last]??1e9)||(a.primary[last-1]??1e9)-(b.primary[last-1]??1e9);
 
@@ -268,7 +274,7 @@ function show(gene){
   /* history */
   h+=`<section class="blk"><h3>What changed, and why</h3><p class="note">Each build records its inputs by hash and its method. Comparing two manifests names the cause of a rank change. Where both changed, the counterfactual builds split the move.</p><div class="steps">`;
   for(let i=1;i<=last;i++){const a=t.primary[i-1], z=t.primary[i], bb=B[i];
-    const why=bb.cause==='data'?`${bb.added.length} new patient${bb.added.length>1?'s':''}: ${bb.added.map(id=>esc(P[id].source_id)).sort().join(', ')}. Method unchanged.`:`Method release ${esc(B[i-1].config)} to ${esc(bb.config)}: ${esc(bb.change)}. Data unchanged.`;
+    const why=bb.cause==='data'?`${bb.added.length} new patient${bb.added.length>1?'s':''}: ${bb.added.map(id=>esc(P[id].source_id)).sort().join(', ')}. Method unchanged.`:`Method release ${esc(B[i-1].config)} to ${esc(bb.config)}: ${esc(changeText(B[i-1],bb))}. Data unchanged.`;
     h+=`<div class="step"><span class="chip ${bb.cause}">cause: ${bb.cause}</span><div class="mv num">${rkt(a)} &rarr; ${rkt(z)} <small>build ${i} to ${i+1}</small></div><p>${why}</p></div>`;}
   const TB=D.meta.table_build;
   if(t.split&&t.primary[0]!=null&&t.primary[TB]!=null){const sg=v=>(v>0?'+':v<0?'&minus;':'')+fmt(Math.abs(v)), tot=t.primary[TB]-t.primary[0];
