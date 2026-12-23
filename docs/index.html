@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-rebuilding target dossier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{ /* layout: build strip on top, sticky target list left, one dossier right. Single dark theme by choice: it matches the carousel this demo belongs to. */
+  --ground:#0F1419; --panel:#171D25; --line:#2A3441; --text:#EEF2F6; --muted:#9AA7B5; --soft:#C4CDD8;
+  --good:#4CC38A; --bad:#FF8A7A; --data:#E8B84A; --method:#8FB8FF;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  color-scheme:dark }
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground);color:var(--text);font:15px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+.mono,code{font-family:var(--mono);font-size:.9em}
+a{color:var(--method)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--method);outline-offset:2px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding:28px clamp(16px,4vw,40px) 20px;border-bottom:1px solid var(--line)}
+.top h1{font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:10px 0 8px}
+.top p{max-width:68ch;color:var(--soft);margin:0}
+.builds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:20px}
+.build{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;position:relative}
+.build.latest{border-color:var(--good)}
+.build h3{font-size:16px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.build .id{font:400 12px var(--mono);color:var(--muted)}
+.build dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0;font-size:13px}
+.build dt{color:var(--muted)} .build dd{margin:0}
+.chip{display:inline-block;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;border:1px solid currentColor}
+.chip.data{color:var(--data)} .chip.method{color:var(--method)} .chip.good{color:var(--good)} .chip.bad{color:var(--bad)} .chip.quiet{color:var(--muted)}
+</style>
+<header class="top">
+  <div class="eyebrow">Target dossier / working demo / built by Alireza Alinejad</div>
+  <h1>A target dossier that rebuilds itself</h1>
+  <p>One command rebuilt every number on this page from raw files. Pick a target to see its evidence on the tissue, how it ranks under 12 pipeline variants, and why its rank moved between builds.</p>
+  <p id="lead2" style="margin-top:8px"></p>
+  <div class="builds" id="builds"></div>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:24px;padding:24px clamp(16px,4vw,40px) 48px;align-items:start}
+@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:860px){.list{position:static;max-height:340px}}
+.list h2{font-size:13px;font-family:var(--mono);font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 14px 6px}
+.list .hint{font-size:12px;color:var(--muted);padding:0 14px 8px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 86px 44px;gap:8px;align-items:center;width:100%;padding:8px 14px;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer}
+.row:hover{background:#1c232d} .row[aria-current="true"]{background:#1f2833;box-shadow:inset 3px 0 0 var(--good)}
+.row .rk{color:var(--muted);font:400 13px var(--mono)} .row .gn{font:500 14px var(--mono);overflow:hidden;text-overflow:ellipsis}
+.row .dl{font:400 12px var(--mono);text-align:right}
+.up{color:var(--good)} .down{color:var(--bad)} .flat{color:var(--muted)}
+.segs{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;height:12px}
+.segs i{background:var(--line);border-radius:1px} .segs i.on{background:var(--good)}
+</style>
+<main class="wrap">
+  <nav class="list" id="list" aria-label="Targets"></nav>
+  <article id="dossier"></article>
+</main>
+
+<style>
+.d-head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:6px}
+.d-head h2{font-size:clamp(30px,4vw,44px);line-height:1;font-family:var(--mono);font-weight:500}
+.d-head .sub{color:var(--soft);max-width:60ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0 6px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile b{display:block;font:600 28px/1.1 var(--display)} .tile span{color:var(--muted);font-size:13px}
+section.blk{margin-top:28px}
+section.blk>h3{font-size:19px;margin-bottom:4px}
+section.blk>p.note{color:var(--muted);font-size:13px;margin:0 0 12px;max-width:75ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.step .mv{font:600 24px/1.2 var(--display);margin:8px 0 4px} .step .mv small{font:400 13px var(--body);color:var(--muted)}
+.step p{margin:0;font-size:13px;color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font:500 12px var(--mono);color:var(--muted);letter-spacing:.03em}
+td.r,th.r{text-align:right}
+.grid td.cell{text-align:center;font:500 14px var(--mono);border:1px solid var(--line);min-width:120px}
+.grid td.cell.in{background:rgba(76,195,138,.16);color:var(--good)} .grid td.cell.out{color:var(--muted)}
+.grid td.cell.primary{box-shadow:inset 0 0 0 2px var(--text)}
+.auc{position:relative;height:10px;background:var(--line);border-radius:5px;min-width:110px}
+.auc::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.auc i{position:absolute;top:0;bottom:0;border-radius:5px}
+.maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.map{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.map canvas{width:100%;display:block;border-radius:6px;background:#0b0f13}
+.map .cap{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-top:8px}
+.map .cap b{color:var(--text);font:500 12px var(--mono)}
+.modes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.modes button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+.modes button[aria-pressed="true"]{border-color:var(--good);color:var(--good)}
+.legend{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--muted);margin-left:auto;flex-wrap:wrap}
+.legend .ramp{width:110px;height:8px;border-radius:4px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}
+.legend .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.hist{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end;margin:14px 0 0;font:600 26px/1.1 var(--display)}
+.hist small{display:block;font:400 12px/1.6 var(--mono);color:var(--muted)}
+.hist i{font-style:normal;color:var(--muted)}
+.vctl{display:flex;flex-wrap:wrap;gap:10px 28px;margin:0 0 12px;font-size:13px;color:var(--soft)}
+.vctl div{display:flex;align-items:center;gap:10px}
+.vctl input{width:180px;accent-color:var(--good)}
+.vctl output{font:400 12px var(--mono);color:var(--text);min-width:130px}
+.gtools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:20px 0 8px;font-size:13px;color:var(--soft)}
+.gtools input{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;color:var(--text);font:400 13px var(--mono);width:200px}
+#gmore{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+.tag{font:400 11px var(--mono);color:var(--good);border:1px solid currentColor;border-radius:4px;padding:1px 5px;margin-left:8px}
+.volc{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.volc canvas{width:100%;display:block}
+.vtip{position:absolute;pointer-events:none;background:#0b0f13;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:400 12px var(--mono);white-space:nowrap;z-index:2}
+.lineage{font:400 12.5px/1.7 var(--mono);color:var(--soft);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;white-space:pre}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.check{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px;color:var(--soft)}
+.check b{display:block;color:var(--text);font:600 15px var(--display);margin:6px 0 4px}
+footer{border-top:1px solid var(--line);padding:22px clamp(16px,4vw,40px) 40px;color:var(--muted);font-size:13px}
+footer p{max-width:85ch;margin:0 0 8px}
+</style>
+
+<footer>
+  <section class="blk" style="margin-top:0">
+    <h3 style="font-size:17px;color:var(--text);margin-bottom:10px">Checks run with the last build</h3>
+    <div class="checks" id="checks"></div>
+  </section>
+  <p style="margin-top:22px"><b style="color:var(--soft)">What this is not.</b> Six patients, Visium spots (each spot mixes several cells), and a score that only asks whether a gene is higher in tumour regions than in the reference tissue of the same section. A high rank means tumour-enriched RNA in this cohort. It does not make a gene a validated drug target, and robustness across pipeline variants is not biological validity.</p>
+  <p id="credit"></p>
+</footer>
+
+<script src="data.js"></script>
+<script>
+(function(){
+const D = window.DOSSIER; if(!D){document.getElementById('dossier').textContent='data.js did not load.';return;}
+const $=(s,r=document)=>r.querySelector(s), el=(t,c,h)=>{const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e;};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const B=D.builds, last=B.length-1, TOP=D.meta.top_n, V=D.variants, PI=V.findIndex(v=>v.primary);
+const P=Object.fromEntries(D.patients.map(p=>[p.patient_id,p]));
+const fmt=n=>n==null?'n/a':Number(n).toLocaleString('en-US');
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const NORM={logcp10k:'log CP10k',pearson:'Pearson residuals'}, STAT={auc:'AUC',meandiff:'mean difference'};
+const LAB=Object.fromEntries(D.meta.label_versions.map(l=>[l.id,l]));
+
+/* builds strip */
+B.forEach((b,i)=>{
+  const c=el('div','build'+(i===last?' latest':''));
+  const cause=i===0?'<span class="chip quiet">first build</span>':`<span class="chip ${b.cause}">${b.cause} changed</span>`;
+  c.innerHTML=`<h3>Build ${i+1} <span class="id">${esc(b.id)}</span></h3><div style="margin-top:8px">${cause}</div>
+  <dl><dt>Cohort</dt><dd class="num">${b.n_patients} patients${b.added.length?` (+${b.added.length})`:''}</dd>
+  <dt>Method</dt><dd>release ${esc(b.config)}, ${esc(b.aggregate)} across patients</dd>
+  <dt>Genes ranked</dt><dd class="num">${fmt(b.n_genes)}</dd>
+  <dt>Recomputed</dt><dd class="num">${b.computed} of ${b.computed+b.reused} per-patient steps, ${b.seconds.toFixed(1)} s</dd></dl>`;
+  $('#builds').append(c);
+});
+
+/* target list */
+function delta(t){const a=t.primary[0], z=t.primary[last]; if(a==null||z==null) return '<span class="flat">n/a</span>';
+  const d=a-z; return d>0?`<span class="up">&#9650;${d}</span>`:d<0?`<span class="down">&#9660;${-d}</span>`:'<span class="flat">0</span>';}
+function listBlock(title,hint,items){
+  const n=$('#list'); n.append(el('h2',null,title)); n.append(el('div','hint',hint));
+  items.forEach(t=>{const r=el('button','row'); r.type='button'; r.dataset.gene=t.gene;
+    const segs=t.ranks[last].map(x=>`<i class="${x!=null&&x<=TOP?'on':''}"></i>`).join('');
+    r.innerHTML=`<span class="rk num">${t.primary[last]==null?'n/a':'#'+t.primary[last]}</span><span class="gn">${esc(t.gene)}</span><span class="segs" title="${t.n_top[last]} of 12 variants in the top ${TOP}">${segs}</span><span class="dl num">${delta(t)}</span>`;
+    r.onclick=()=>{location.hash=t.gene}; n.append(r);});
+}
+const byRank=(a,b)=>(a.primary[last]??1e9)-(b.primary[last]??1e9);
+listBlock('Top ranked, build '+(last+1),`Rank, gene, variants in the top ${TOP} (of 12), rank change since build 1.`,D.targets.filter(t=>t.group==='top').sort(byRank));
+listBlock('Fell out of the top since an earlier build','Ranked in the top 15 before, not now.',D.targets.filter(t=>t.group==='fell').sort(byRank));
+listBlock('Watchlist','Antigens of approved or late-stage antibody-drug conjugates (ChEMBL mechanism records).',D.targets.filter(t=>t.group==='watch').sort(byRank));
+
+/* maps */
+const RAMP=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+const ramp=v=>{const x=Math.max(0,Math.min(1,v))*4,i=Math.min(3,Math.floor(x)),f=x-i,a=RAMP[i],b=RAMP[i+1];return `rgb(${a.map((c,k)=>Math.round(c+(b[k]-c)*f)).join(',')})`;};
+const REG={t:'#E8B84A',r:'#8FB8FF',x:'#59636f'};
+const imgs={}; let mode='expr', current=null;
+function drawMap(cv,p,t){
+  const dpr=Math.min(2,window.devicePixelRatio||1), W=cv.clientWidth||240, s=W/p.w;
+  cv.width=Math.round(W*dpr); cv.height=Math.round(p.h*s*dpr); const g=cv.getContext('2d'); g.setTransform(dpr*s,0,0,dpr*s,0,0);
+  g.fillStyle='#0b0f13'; g.fillRect(0,0,p.w,p.h);
+  const im=imgs[p.patient_id]; if(im&&im.complete&&im.naturalWidth){g.globalAlpha=mode==='he'?1:.45; g.drawImage(im,0,0,p.w,p.h); g.globalAlpha=1;}
+  if(mode==='he') return;
+  const e=t.expr[p.patient_id]?b64(t.expr[p.patient_id]):null, r=p.spot_r;
+  for(let i=0;i<p.x.length;i++){
+    if(mode==='expr'){ if(!e) continue; g.fillStyle=ramp(e[i]/255);} else g.fillStyle=REG[p.region[i]];
+    g.beginPath(); g.arc(p.x[i],p.y[i],r,0,6.2832); g.fill();
+  }
+}
+function redrawMaps(){ if(!current) return; document.querySelectorAll('.map canvas').forEach(cv=>drawMap(cv,P[cv.dataset.p],current)); }
+D.patients.forEach(p=>{const im=new Image(); im.onload=redrawMaps; im.src=p.img; imgs[p.patient_id]=im;});
+addEventListener('resize',redrawMaps);
+
+/* dossier */
+function show(gene){
+  const t=D.targets.find(x=>x.gene===gene)||D.targets.filter(x=>x.group==='top').sort(byRank)[0]; current=t;
+  document.querySelectorAll('.row').forEach(r=>r.setAttribute('aria-current',r.dataset.gene===t.gene));
+  const b=B[last], k=t.n_top[last], rk=t.primary[last];
+  const verdict=k>=10?['good',`holds: top ${TOP} in ${k} of 12 variants`]:k>=4?['data',`depends on the pipeline: ${k} of 12`]:k>=1?['bad',`fragile: top ${TOP} in ${k} of 12 variants`]:['quiet',`not in the top ${TOP} under any variant`];
+  const hist=t.primary.map((x,i)=>`<span><small>build ${i+1}</small>${x==null?'n/a':'#'+fmt(x)}</span>`).join('<i>&rarr;</i>');
+  const rr=t.ranks[last].filter(x=>x!=null), best=Math.min(...rr), worst=Math.max(...rr);
+  let h=`<div class="d-head"><div><div class="eyebrow">Target dossier / build ${last+1} / ${esc(b.id)}</div><h2>${esc(t.gene)}</h2></div>
+   <span class="chip ${verdict[0]}">${verdict[1]}</span></div>
+   <div class="hist num" aria-label="Rank in each build">${hist}</div>
+   <p class="sub" style="color:var(--soft);margin:12px 0 0;max-width:70ch">${t.watch?esc(t.watch)+' ':''}Score: is the gene higher in pathologist-marked tumour spots than in reference tissue of the same section, per patient, then combined across patients.</p>
+   <div class="tiles">
+    <div class="tile"><b class="num">${rk==null?'n/a':'#'+fmt(rk)}</b><span>rank now, of ${fmt(b.n_genes)} genes (build ${last+1}, primary variant)</span></div>
+    <div class="tile"><b class="num">${k} of 12</b><span>pipeline variants put it in the top ${TOP}</span></div>
+    <div class="tile"><b class="num">#${fmt(best)} to #${fmt(worst)}</b><span>best and worst rank across the 12 variants</span></div>
+    <div class="tile"><b class="num">${t.per_patient.filter(x=>x.auc>0.5).length} of ${t.per_patient.length}</b><span>patients with tumour &gt; reference (AUC above 0.5)</span></div>
+   </div>`;
+  /* history */
+  h+=`<section class="blk"><h3>What changed, and why</h3><p class="note">Each build records its inputs by hash and its method. Comparing two manifests names the cause of a rank change. Where both changed, the counterfactual builds split the move.</p><div class="steps">`;
+  for(let i=1;i<=last;i++){const a=t.primary[i-1], z=t.primary[i], bb=B[i];
+    const why=bb.cause==='data'?`${bb.added.length} new patients: ${bb.added.map(id=>esc(P[id].source_id)).sort().join(', ')}. Method unchanged.`:`Method release ${esc(B[i-1].config)} to ${esc(bb.config)}: ${esc(B[i-1].aggregate)} to ${esc(bb.aggregate)} across patients. Data unchanged.`;
+    h+=`<div class="step"><span class="chip ${bb.cause}">cause: ${bb.cause}</span><div class="mv num">${a==null?'n/a':'#'+fmt(a)} &rarr; ${z==null?'n/a':'#'+fmt(z)} <small>build ${i} to ${i+1}</small></div><p>${why}</p></div>`;}
+  if(t.split&&t.primary[0]!=null&&t.primary[last]!=null){const sg=v=>(v>0?'+':v<0?'&minus;':'')+fmt(Math.abs(v)), tot=t.primary[last]-t.primary[0];
+    h+=`<div class="step"><span class="chip quiet">build 1 to ${last+1}, split by cause</span><div class="mv num" style="display:flex;flex-wrap:wrap;gap:2px 16px"><span style="white-space:nowrap"><span style="color:var(--data)">${sg(t.split.data)}</span> <small>data</small></span><span style="white-space:nowrap"><span style="color:var(--method)">${sg(t.split.method)}</span> <small>method</small></span></div><p>The rank moved ${sg(tot)} positions in total (minus is a better rank). The split averages both orders of applying the two changes. With the old data and the new method it would rank #${fmt(t.split.old_data_new_method)}.</p></div>`;}
+  h+=`</div></section>`;
+  /* robustness grid */
+  const labs=D.meta.label_versions, rows=[['logcp10k','auc'],['logcp10k','meandiff'],['pearson','auc'],['pearson','meandiff']];
+  h+=`<section class="blk"><h3>Does it survive someone else's pipeline?</h3><p class="note">Rank under each of 12 variants: 2 normalisations &times; 2 statistics &times; 3 region-label versions. Green cells are in the top ${TOP}. The outlined cell is the primary variant.</p><div class="scroll"><table class="grid"><thead><tr><th></th>${labs.map(l=>`<th style="text-align:center">${esc(l.short)}</th>`).join('')}</tr></thead><tbody>`;
+  rows.forEach(([n,s])=>{h+=`<tr><th>${NORM[n]} / ${STAT[s]}</th>`+labs.map(l=>{const i=V.findIndex(v=>v.norm===n&&v.stat===s&&v.label===l.id), x=t.ranks[last][i];
+    return `<td class="cell num ${x!=null&&x<=TOP?'in':'out'}${i===PI?' primary':''}">${x==null?'n/a':'#'+x}</td>`;}).join('')+`</tr>`;});
+  h+=`</tbody></table></div></section>`;
+  /* evidence */
+  h+=`<section class="blk"><h3>Evidence, patient by patient</h3><p class="note">Primary variant. AUC is the chance that a random tumour spot shows more of the gene than a random reference spot in the same section; 0.5 means no difference.</p><div class="scroll"><table><thead><tr><th>Patient</th><th>Subtype</th><th>In cohort since</th><th class="r">Tumour spots</th><th class="r">Reference spots</th><th class="r">Detected, tumour</th><th class="r">Detected, reference</th><th class="r">AUC</th><th style="min-width:130px"></th></tr></thead><tbody>`;
+  t.per_patient.forEach(x=>{const p=P[x.patient_id], lo=Math.min(.5,x.auc), w=Math.abs(x.auc-.5);
+    h+=`<tr><td class="mono">${esc(p.source_id)}<br><span style="color:var(--muted)">${esc(p.patient_id)}</span></td><td>${esc(p.subtype)}</td><td>build ${p.since}</td><td class="r num">${fmt(p.n_tumour)}</td><td class="r num">${fmt(p.n_reference)}</td><td class="r num">${Math.round(x.det_t*100)}%</td><td class="r num">${Math.round(x.det_r*100)}%</td><td class="r num">${x.auc.toFixed(2)}</td><td><div class="auc"><i style="left:${lo*100}%;width:${w*100}%;background:${x.auc>=.5?'var(--good)':'var(--bad)'}"></i></div></td></tr>`;});
+  h+=`</tbody></table></div></section>`;
+  if(VO&&G){const pt=t.patient;
+    const own=pt?`${esc(t.gene)}: log2 fold change ${pt.lfc>=0?'+':''}${pt.lfc.toFixed(2)}, p = ${pt.p.toPrecision(2)}, adjusted p = ${pt.adj.toFixed(2)}.`:`${esc(t.gene)} was too low in the pooled counts to be tested.`;
+    h+=`<section class="blk"><h3>With patients as the unit</h3><p class="note">Spots from one section are not independent, so this is the stricter view: counts pooled per patient and region, then a paired test of tumour against reference across ${VO.n_patients} patients, for every tested gene. ${VO.n_sig} of ${fmt(VO.lfc.length)} genes pass adjusted p &lt; 0.05; the smallest adjusted p is ${VO.min_adj.toFixed(2)}. ${own}</p>
+    <div class="vctl"><div><label for="vp">p-value line</label><input type="range" id="vp" min="0" max="${VO.ym}" step="0.05" value="${vP}"><output id="vpo" for="vp"></output></div>
+    <div><label for="vf">Fold-change lines</label><input type="range" id="vf" min="0" max="2" step="0.05" value="${vF}"><output id="vfo" for="vf"></output></div></div>
+    <div class="volc"><canvas id="volcano" role="img" aria-label="Volcano plot of the patient-level test, ${esc(t.gene)} highlighted"></canvas><div class="vtip" id="vtip" hidden></div></div>
+    <p class="note" id="vcount" style="margin:10px 0 0"></p>
+    <div class="gtools"><label for="gq">Find any gene</label><input type="search" id="gq" placeholder="for example KRT8" value="${esc(gQ)}" autocomplete="off" spellcheck="false"><span id="gcount"></span></div>
+    <div class="scroll"><table id="gtab"></table></div><button type="button" id="gmore">Show 25 more</button></section>`;}
+  h+=`<section class="blk"><h3>On the tissue</h3><p class="note">One Visium section per patient. Expression is log CP10k on one colour scale for all six sections (0 to ${t.expr_max.toFixed(1)}). Regions are the primary label version.</p>
+   <div class="modes"><button type="button" data-m="expr" aria-pressed="${mode==='expr'}">${esc(t.gene)} expression</button><button type="button" data-m="region" aria-pressed="${mode==='region'}">Tumour and reference regions</button><button type="button" data-m="he" aria-pressed="${mode==='he'}">H&amp;E only</button>
+   <div class="legend"><span>low</span><span class="ramp"></span><span>high</span><span><i class="sw" style="background:#E8B84A"></i>tumour</span><span><i class="sw" style="background:#8FB8FF"></i>reference</span><span><i class="sw" style="background:#59636f"></i>excluded</span></div></div><div class="maps">`;
+  D.patients.forEach(p=>{h+=`<div class="map"><canvas data-p="${esc(p.patient_id)}" role="img" aria-label="Section of patient ${esc(p.source_id)}"></canvas><div class="cap"><b>${esc(p.source_id)}</b><span>${esc(p.subtype)}, ${fmt(p.x.length)} spots</span></div></div>`;});
+  h+=`</div></section>`;
+  /* lineage */
+  const L=[`build        ${b.id}   created ${b.created}`,`cohort       ${b.cohort_sha}   (${b.n_patients} patients, consent scope "research" checked in the cohort query)`,`method       ${b.method_sha}   release ${b.config}, aggregate=${b.aggregate}`,`code         ${b.code_sha}   target_dossier.py`,`primary      ${V[PI].norm} | ${V[PI].label} | ${V[PI].stat}`,`label rule   ${LAB[V[PI].label].rule_sha}   ${LAB[V[PI].label].desc}`,``,`raw inputs (sha256, first 12)        counts matrix   annotation     section`];
+  D.patients.forEach(p=>L.push(`  ${p.source_id.padEnd(10)} ${p.patient_id}       ${p.matrix_sha}    ${p.annotation_sha}   ${p.section_id}`));
+  h+=`<section class="blk"><h3>Lineage of this page</h3><p class="note">Enough to rebuild the same numbers, or to show a partner exactly which files and rules produced them.</p><div class="lineage">${esc(L.join('\n'))}</div></section>`;
+  $('#dossier').innerHTML=h;
+  document.querySelectorAll('.modes button').forEach(bt=>bt.onclick=()=>{mode=bt.dataset.m; document.querySelectorAll('.modes button').forEach(o=>o.setAttribute('aria-pressed',o===bt)); redrawMaps();});
+  redrawMaps();
+  const vc=$('#volcano'); if(vc){['pointerdown','pointermove','pointerup','pointercancel'].forEach(ev=>vc.addEventListener(ev,volcanoPointer)); vc.onpointerleave=()=>{$('#vtip').hidden=true;};
+    $('#vp').oninput=e=>{vP=+e.target.value; gN=25; refreshVolcano();}; $('#vf').oninput=e=>{vF=+e.target.value; gN=25; refreshVolcano();};
+    $('#gq').oninput=e=>{gQ=e.target.value; gN=25; renderGenes();}; $('#gmore').onclick=()=>{gN+=25; renderGenes();};
+    refreshVolcano();}
+  const cur=document.querySelector('.row[aria-current="true"]'), LS=$('#list'); if(cur&&LS.scrollHeight>LS.clientHeight) LS.scrollTop=Math.max(0,cur.offsetTop-LS.clientHeight/2);
+}
+/* patient-level test: a volcano with movable cut-off lines and a table of every gene */
+const VO=D.volcano||null, G=D.genes||null, VG={}, HAS=new Set(D.targets.map(t=>t.gene));
+let VS=null, VI=null, vP=1.301, vF=0, gQ='', gN=25, vDrag=false;
+if(VO&&G){VI=new Int32Array(G.names.length).fill(-1); VO.gi.forEach((gi,k)=>{VI[gi]=k;});
+  let xm=0, ym=0; for(let k=0;k<VO.lfc.length;k++){xm=Math.max(xm,Math.abs(VO.lfc[k])); ym=Math.max(ym,VO.nlp[k]);} VO.xm=Math.ceil(xm); VO.ym=Math.ceil(ym);
+  D.targets.forEach(t=>{const gi=G.names.indexOf(t.gene); if(gi>=0&&VI[gi]>=0) VG[t.gene]=VI[gi];});}
+const pf=p=>p>=0.001?p.toPrecision(2):p.toExponential(1);
+const passes=k=>VO.nlp[k]>=vP&&Math.abs(VO.lfc[k])>=vF;
+function drawVolcano(){
+  const cv=$('#volcano'); if(!cv||!VO||!current) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1), W=cv.clientWidth||600, H=Math.round(Math.min(400,Math.max(260,W*0.5)));
+  cv.style.height=H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const m={l:54,r:16,t:14,b:44}, xm=VO.xm, ym=VO.ym;
+  const X=v=>m.l+(v+xm)/(2*xm)*(W-m.l-m.r), Y=v=>H-m.b-(v/ym)*(H-m.t-m.b);
+  VS={X,Y,W,H,inv:py=>Math.max(0,Math.min(ym,(H-m.b-py)/(H-m.t-m.b)*ym))};
+  g.font='12px "JetBrains Mono", ui-monospace, monospace'; g.lineWidth=1;
+  for(let v=-xm;v<=xm;v++){g.strokeStyle=v===0?'#59636f':'#222b36'; g.beginPath(); g.moveTo(X(v),m.t); g.lineTo(X(v),H-m.b); g.stroke(); g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText((v>0?'+':'')+v,X(v),H-m.b+16);}
+  for(let v=0;v<=ym;v++){g.strokeStyle='#222b36'; g.beginPath(); g.moveTo(m.l,Y(v)); g.lineTo(W-m.r,Y(v)); g.stroke(); g.fillStyle='#9AA7B5'; g.textAlign='right'; g.fillText(String(v),m.l-8,Y(v)+4);}
+  g.fillStyle='#9AA7B5'; g.textAlign='center'; g.fillText('log2 fold change, tumour vs reference (higher in tumour to the right)',m.l+(W-m.l-m.r)/2,H-8);
+  g.save(); g.translate(14,m.t+(H-m.t-m.b)/2); g.rotate(-Math.PI/2); g.fillText('-log10 p',0,0); g.restore();
+  const n=VO.lfc.length;
+  g.fillStyle='rgba(154,167,181,.32)'; for(let k=0;k<n;k++) if(!passes(k)) g.fillRect(X(VO.lfc[k])-1,Y(VO.nlp[k])-1,2,2);
+  g.fillStyle='#E8B84A'; for(let k=0;k<n;k++) if(passes(k)&&VO.lfc[k]>0) g.fillRect(X(VO.lfc[k])-1.5,Y(VO.nlp[k])-1.5,3,3);
+  g.fillStyle='#8FB8FF'; for(let k=0;k<n;k++) if(passes(k)&&VO.lfc[k]<=0) g.fillRect(X(VO.lfc[k])-1.5,Y(VO.nlp[k])-1.5,3,3);
+  const yc=Y(vP); g.setLineDash([6,4]); g.strokeStyle='#EEF2F6'; g.beginPath(); g.moveTo(m.l,yc); g.lineTo(W-m.r,yc); g.stroke();
+  if(vF>0){for(const v of [-vF,vF]){g.beginPath(); g.moveTo(X(v),m.t); g.lineTo(X(v),H-m.b); g.stroke();}}
+  g.setLineDash([]); g.textAlign='right'; const lt=`p = ${pf(Math.pow(10,-vP))}, before correction (drag the line)`, ly=Math.max(m.t+12,yc-7);
+  g.lineWidth=5; g.strokeStyle='#171D25'; g.strokeText(lt,W-m.r-4,ly); g.fillStyle='#EEF2F6'; g.fillText(lt,W-m.r-4,ly); g.lineWidth=1;
+  g.strokeStyle='#C4CDD8'; g.lineWidth=1.2; for(const k in VG){const i=VG[k]; g.beginPath(); g.arc(X(VO.lfc[i]),Y(VO.nlp[i]),3.2,0,6.2832); g.stroke();}
+  const i=VG[current.gene]; if(i!=null){const x=X(VO.lfc[i]), y=Y(VO.nlp[i]); g.fillStyle='#4CC38A'; g.strokeStyle='#0F1419'; g.lineWidth=2; g.beginPath(); g.arc(x,y,6.5,0,6.2832); g.fill(); g.stroke();
+    g.font='600 13px "JetBrains Mono", ui-monospace, monospace'; g.textAlign=x>W-140?'right':'left'; g.lineWidth=4; g.strokeStyle='#171D25'; g.strokeText(current.gene,x+(x>W-140?-12:12),y-11); g.fillStyle='#4CC38A'; g.fillText(current.gene,x+(x>W-140?-12:12),y-11);}
+}
+function volcanoReadout(){
+  if(!$('#vcount')) return; let u=0,d=0; for(let k=0;k<VO.lfc.length;k++) if(passes(k)){if(VO.lfc[k]>0)u++; else d++;}
+  const p=Math.pow(10,-vP);
+  $('#vpo').textContent=`p \u2264 ${pf(p)}`; $('#vfo').textContent=vF>0?`|log2 FC| \u2265 ${vF.toFixed(2)}`:'off';
+  $('#vcount').innerHTML=`<b style="color:var(--text)">${fmt(u+d)}</b> genes clear the line: <span style="color:var(--data)">${fmt(u)} higher in tumour</span>, <span style="color:var(--method)">${fmt(d)} higher in reference</span>. These p-values are before correction: across ${fmt(VO.lfc.length)} tests about ${fmt(Math.round(VO.lfc.length*p))} would clear a line at p = ${pf(p)} by chance alone, and after correction ${VO.n_sig} pass at 0.05.`;
+}
+function renderGenes(){
+  const tb=$('#gtab'); if(!tb||!G) return; const q=gQ.trim().toUpperCase(); let rows=[];
+  if(q){for(let i=0;i<G.names.length;i++) if(G.names[i].toUpperCase().includes(q)) rows.push(i);}
+  else{for(let k=0;k<VO.lfc.length;k++) if(passes(k)) rows.push(VO.gi[k]);}
+  const cls=i=>{const nm=G.names[i].toUpperCase(); return !q?0:nm===q?0:nm.startsWith(q)?1:2;}, key=i=>VI[i]<0?99:-VO.nlp[VI[i]];
+  rows.sort((a,b)=>cls(a)-cls(b)||key(a)-key(b)||((G.r[last][a]??1e9)-(G.r[last][b]??1e9)));
+  const rk=x=>x==null?'<span style="color:var(--muted)">not ranked</span>':'#'+fmt(x);
+  let h=`<thead><tr><th>Gene</th><th class="r">log2 fold change</th><th class="r">p</th><th class="r">Adjusted p</th>${B.map((b,i)=>`<th class="r">Rank, build ${i+1}</th>`).join('')}<th class="r">Variants in top ${TOP}</th></tr></thead><tbody>`;
+  rows.slice(0,gN).forEach(i=>{const k=VI[i], nm=esc(G.names[i]);
+    const st=k<0?`<td class="r" colspan="3" style="color:var(--muted)">too low in the pooled counts to test</td>`:`<td class="r num">${VO.lfc[k]>=0?'+':'&minus;'}${Math.abs(VO.lfc[k]).toFixed(2)}</td><td class="r num">${pf(Math.pow(10,-VO.nlp[k]))}</td><td class="r num">${VO.adj[k].toFixed(2)}</td>`;
+    h+=`<tr><td class="mono">${HAS.has(G.names[i])?`<a href="#${nm}">${nm}</a><span class="tag">dossier</span>`:nm}</td>${st}${G.r.map(r=>`<td class="r num">${rk(r[i])}</td>`).join('')}<td class="r num">${G.n_top[i]} of 12</td></tr>`;});
+  if(!rows.length) h+=`<tr><td colspan="${5+B.length}" style="color:var(--muted)">${q?'No gene name contains that text.':'No gene clears the line. Move it down.'}</td></tr>`;
+  tb.innerHTML=h+'</tbody>';
+  $('#gcount').textContent=q?`${fmt(rows.length)} of ${fmt(G.names.length)} ranked genes match`:`showing the ${fmt(rows.length)} genes that clear the line, smallest p first`;
+  $('#gmore').hidden=rows.length<=gN;
+}
+function refreshVolcano(){drawVolcano(); volcanoReadout(); renderGenes();}
+function volcanoPointer(e){
+  if(!VS) return; const cv=e.currentTarget, r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, near=Math.abs(my-VS.Y(vP))<10;
+  if(e.type==='pointerdown'){if(near&&e.pointerType==='mouse'){vDrag=true; cv.setPointerCapture(e.pointerId); e.preventDefault();} return;}
+  if(e.type==='pointerup'||e.type==='pointercancel'){vDrag=false; return;}
+  if(vDrag){vP=Math.round(VS.inv(my)*20)/20; const sl=$('#vp'); if(sl) sl.value=vP; gN=25; $('#vtip').hidden=true; refreshVolcano(); return;}
+  cv.style.cursor=near?'ns-resize':'crosshair';
+  let b=-1, bd=64; for(let k=0;k<VO.lfc.length;k++){const dx=VS.X(VO.lfc[k])-mx, dy=VS.Y(VO.nlp[k])-my, d=dx*dx+dy*dy; if(d<bd){bd=d;b=k;}}
+  const tip=$('#vtip'); if(b<0){tip.hidden=true;return;}
+  tip.textContent=`${G.names[VO.gi[b]]}  log2FC ${VO.lfc[b]>=0?'+':''}${VO.lfc[b].toFixed(2)}  p ${pf(Math.pow(10,-VO.nlp[b]))}`;
+  tip.hidden=false; tip.style.left=Math.min(mx+22,VS.W-230)+'px'; tip.style.top=Math.max(my-18,4)+'px';
+}
+addEventListener('resize',drawVolcano);
+/* checks + credit */
+D.checks.forEach(c=>{const k=c.pass===null?['data','limit']:c.pass?['good','pass']:['bad','fail'];
+  $('#checks').append(el('div','check',`<span class="chip ${k[0]}">${k[1]}</span><b>${esc(c.title)}</b>${esc(c.text)}`));});
+const eg=D.targets.find(t=>t.gene==='ERBB2');
+if(eg&&eg.primary.every(x=>x!=null)) $('#lead2').innerHTML=`The page opens on <a href="#ERBB2">ERBB2</a>: rank ${eg.primary.map(x=>'#'+x).join(', then ')} across the three builds. The line under the gene name shows these ranks, and the cards below it say why they moved.`;
+$('#credit').innerHTML=`Data: ${esc(D.meta.dataset)} Generated ${esc(D.meta.generated)}.`;
+const route=()=>show(decodeURIComponent(location.hash.slice(1))||'ERBB2');
+addEventListener('hashchange',()=>{route(); const d=$('#dossier'); if(d.getBoundingClientRect().top<0) d.scrollIntoView({block:'start'});}); route();
+})();
+</script>
+</body>
+</html>

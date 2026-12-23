@@ -1,0 +1,9 @@
+# tested with duckdb 2.0.1, pyarrow 27.0.0, anndata 0.14.0, zarr 3.4.2, pillow 13.0.0
+numpy
+scipy
+pandas
+pyarrow
+duckdb
+anndata
+zarr
+pillow
