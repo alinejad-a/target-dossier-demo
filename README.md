@@ -6,6 +6,8 @@ where it came from and why it changed.
 
 **Live demo:** https://alinejad-a.github.io/target-dossier-demo/#ERBB2
 
+[![ERBB2 moves from rank 240 to 17, 134 and 20, and the page names the cause of each move](docs/preview.png)](https://alinejad-a.github.io/target-dossier-demo/#ERBB2)
+
 Built by Alireza Alinejad.
 
 It runs on three public breast cancer datasets:
@@ -300,3 +302,11 @@ Of the single-cell top 20 (build 3), 17 hold under all 16 variants.
   The GTEx Portal has not endorsed this project. Licence: https://www.gtexportal.org/home/license.
 
 No raw data is included here. The page holds derived values only.
+
+## Licence
+
+The code and the page are under the MIT licence, see `LICENSE`. The derived values in `docs/data.js` and `results/`, and the tissue images in `docs/`,
+come from the sources above and keep their terms: CC BY 4.0 for the Visium, Xenium and crop data, CC0 for the surface-protein table,
+and the GTEx Portal Data License for the normal-tissue values.
+
+To cite this work, use the "Cite this repository" button on GitHub or the file `CITATION.cff`.

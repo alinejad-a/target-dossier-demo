@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Target dossier that rebuilds itself: working demo"
+type: software
+authors:
+  - given-names: Alireza
+    family-names: Alinejad Lashkariani
+version: 1.0.0
+date-released: "2026-12-23"
+license: MIT
+repository-code: "https://github.com/alinejad-a/target-dossier-demo"
+url: "https://alinejad-a.github.io/target-dossier-demo/"
+keywords:
+  - computational biology
+  - target discovery
+  - spatial transcriptomics
+  - data lineage
+  - reproducible research
